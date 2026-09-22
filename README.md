@@ -93,6 +93,8 @@ Le projet permet notamment de travailler sur :
 
 Le tutoriel associe a ce projet est disponible dans [BOOTSTRAP.md](BOOTSTRAP.md). Il explique les notions Kubernetes et propose un parcours progressif avant la validation AWS.
 
+Les choix de technologies et les regles de l'equipe sont a renseigner dans le [referentiel technique du projet](docs/REFERENTIEL_TECHNIQUE.md).
+
 ## Prerequis
 
 Pour travailler sur le projet, il est recommande de disposer de :
