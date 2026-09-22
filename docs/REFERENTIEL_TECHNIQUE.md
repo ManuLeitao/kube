@@ -6,41 +6,41 @@
 
 | Besoin | Imposé ou proposé par le sujet | Notre choix / version |
 | --- | --- | --- |
-| Orchestration | Kubernetes imposé | À compléter |
-| Provisionnement | Ansible imposé | À compléter |
-| Installation de Kubernetes | Méthode ou distribution non précisée | À compléter |
-| Runtime de conteneurs | Non précisé | À compléter |
-| Réseau des pods / CNI | Non précisé | À compléter |
-| Exposition des services | Ingress : Nginx ou Traefik proposés ; Gateway API : Traefik ou Envoy Gateway proposés. Respecter l'exposition NodePort du laboratoire. | À compléter |
-| Noms de domaine | sslip.io ou nip.io, vers l'IP publique stable de kube-1 | À compléter |
-| Dashboard Kubernetes | Kubernetes Dashboard ou Headlamp proposés | À compléter |
-| Monitoring et alertes | kube-prometheus ou VictoriaMetrics proposés ; Grafana cité pour la visualisation | À compléter |
-| Centralisation des logs | Loki proposé ; collecteur non précisé | À compléter |
-| Opérateur GitOps | Argo CD ou Flux CD proposés | À compléter |
-| Gestion des manifests | Kustomize demandé | À compléter |
-| Packaging de l'application | Chart Helm à créer | À compléter |
-| Base de données et chart | Chart officiel demandé ; l'application fournie utilise MySQL | À compléter |
-| Gestion des secrets | Sealed Secrets ou External Secrets, choix à justifier | À compléter |
-| Certificats HTTPS | cert-manager et Let's Encrypt demandés | À compléter |
-| Authentification fédérée | OIDC via Dex demandé | À compléter |
-| Fournisseur d'identité | À héberger dans le cluster ; Keycloak proposé | À compléter |
-| Contrôle d'admission | ValidatingAdmissionPolicy avec CEL imposé | À compléter |
-| Registre d'images | Privé et authentifié ; produit non précisé | À compléter |
-| Stockage persistant | EFS fourni et PersistentVolume ; raccordement à choisir | À compléter |
-| Accès aux VM / connexion Ansible | IAM Identity Center et SSM ; méthode de connexion Ansible à définir | À compléter |
-| Dépôts Git | Deux dépôts ou deux dossiers séparant infrastructure et application | À compléter |
-| Construction des images / CI | Outils non précisés ; CI facultative | À compléter |
-| Sauvegarde / restauration | Outils non précisés, selon l'usage retenu | À compléter |
+| Orchestration | Kubernetes imposé | K8s |
+| Provisionnement | Ansible imposé | Ansible |
+| Installation de Kubernetes | Méthode ou distribution non précisée | Via Ansible |
+| Runtime de conteneurs | Non précisé | ??? |
+| Réseau des pods / CNI | Non précisé | ??? |
+| Exposition des services | Ingress : Nginx ou Traefik proposés. Respecter l'exposition NodePort du laboratoire. | Ingress -> (a définir) |
+| Noms de domaine | sslip.io ou nip.io, vers l'IP publique stable de kube-1 | concaprer DuckDNS et sslip.io |
+| Dashboard Kubernetes | Kubernetes Dashboard ou Headlamp proposés | à comparer |
+| Monitoring et alertes | kube-prometheus ou VictoriaMetrics proposés ; Grafana cité pour la visualisation | à comparer |
+| Centralisation des logs | Loki proposé ; collecteur non précisé | Loki |
+| Opérateur GitOps | Argo CD ou Flux CD proposés | Argo CD |
+| Gestion des manifests | Kustomize demandé | Kustomize|
+| Packaging de l'application | Chart Helm à créer | Chart Helm |
+| Base de données et chart | Chart officiel demandé ; l'application fournie utilise MySQL | MySQL |
+| Gestion des secrets | Sealed Secrets ou External Secrets, choix à justifier | à comparer et comprendre comment l'utiliser |
+| Certificats HTTPS | cert-manager et Let's Encrypt demandés | comparer, certbot, cert-manager et let's encrypt |
+| Authentification fédérée | OIDC via Dex demandé | oidc via dex |
+| Fournisseur d'identité | À héberger dans le cluster, Keycloak proposé | Vérifier si on peut utilsier dex si pas possible alors Keycloak |
+| Contrôle d'admission | ValidatingAdmissionPolicy avec CEL imposé | ??? |
+| Registre d'images | Privé et authentifié ; produit non précisé | ??? |
+| Stockage persistant | EFS fourni et PersistentVolume ; raccordement à choisir | Définir les persistent volume |
+| Accès aux VM / connexion Ansible | IAM Identity Center et SSM ; méthode de connexion Ansible à définir | SSMS, SSH |
+| Dépôts Git | deux dossiers séparant infrastructure et application | Fait |
+| Construction des images / CI | Outils non précisés ; CI facultative |  |
+| Sauvegarde / restauration | Outils non précisés, selon l'usage retenu | A définir quoi sauvegarder |
 | Autre technologie / bonus | Facultatif, à justifier | À compléter |
 
 ## 2. Règles d'exploitation
 
 | Sujet | Points à décider / contraintes à respecter | Notre règle |
 | --- | --- | --- |
-| Répartition des réplicas | Plusieurs réplicas applicatifs sur des nœuds différents : nombre, nœuds autorisés et règles de placement | À compléter |
-| Ressources CPU / mémoire | Requests et limits demandées : valeurs par composant et capacité disponible pour les mises à jour | À compléter |
-| Nommage et labels | Définir les namespaces, noms et labels communs ; labels demandés sur les ressources | À compléter |
-| Versions et images | Versions utilisées, convention des tags et méthode de mise à jour | À compléter |
+| Répartition des réplicas | Plusieurs réplicas applicatifs sur des nœuds différents : nombre, nœuds autorisés et règles de placement | Pour l'app, un réplicas sur les cluste 2 et 3, argoCD 2 replicas sur le cluster 1 |
+| Ressources CPU / mémoire | Requests et limits demandées : valeurs par composant et capacité disponible pour les mises à jour | à définir plus tard |
+| Nommage et labels | Définir les namespaces, noms et labels communs ; labels demandés sur les ressources | APP, une label par serveice "argoCd" |
+| Versions et images | Versions utilisées, convention des tags et méthode de mise à jour | à définir |
 | Configuration et secrets | ConfigMaps pour les paramètres non sensibles ; Secrets pour les valeurs sensibles ; aucun secret en clair dans Git | À compléter |
 | Gestion des accès | Groupes et droits ; OIDC doit couvrir les outils, kubectl et l'API Kubernetes | À compléter |
 | Registre privé | Qui peut publier ou télécharger les images ? Comment gérer et renouveler les identifiants ? | À compléter |
