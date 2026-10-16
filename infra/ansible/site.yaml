@@ -1,7 +1,13 @@
-- name: Configure Kubernetes prerequisites on all nodes
+- name: Configure all nodes
   hosts: kubernetes
   become: true
   roles:
     - prerequisites
     - containerd
     - kubernetes
+
+- name: Initialize control plane
+  hosts: control_plane
+  become: true
+  roles:
+    - control_plane
