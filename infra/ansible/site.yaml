@@ -1,0 +1,7 @@
+- name: Configure Kubernetes prerequisites on all nodes
+  hosts: kubernetes
+  become: true
+  roles:
+    - prerequisites
+    - containerd
+    - kubernetes
