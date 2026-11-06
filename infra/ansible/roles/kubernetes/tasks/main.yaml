@@ -13,6 +13,7 @@
       - kubeadm
       - kubelet
       - kubectl
+      - conntrack
     state: present
     disable_excludes: kubernetes
 
