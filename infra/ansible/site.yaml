@@ -11,3 +11,9 @@
   become: true
   roles:
     - control_plane
+
+- name: Join workers to cluster
+  hosts: workers
+  become: true
+  roles:
+    - worker
