@@ -17,3 +17,9 @@
   become: true
   roles:
     - worker
+
+- name: Configure EFS storage
+  hosts: control_plane
+  become: true
+  roles:
+    - efs
