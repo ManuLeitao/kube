@@ -1,0 +1,34 @@
+name: Synchroniser le miroir personnel
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: miroir-personnel
+  cancel-in-progress: false
+
+jobs:
+  synchroniser:
+    if: github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5'
+    runs-on: self-hosted
+    steps:
+      - name: Copier les branches et les tags
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+          MIRROR_REPO: ManuLeitao/kube
+        run: |
+          # Git utilise le jeton fourni pour chaque commande HTTPS.
+          helper='!f() { echo username=x-access-token; echo "password=$GIT_AUTH_TOKEN"; }; f'
+
+          GIT_AUTH_TOKEN="$SOURCE_TOKEN" git -c credential.helper="$helper" \
+            clone --bare "https://github.com/${GITHUB_REPOSITORY}.git" source.git
+
+          GIT_AUTH_TOKEN="$MIRROR_TOKEN" git -C source.git -c credential.helper="$helper" \
+            push --atomic --prune "https://github.com/${MIRROR_REPO}.git" \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
