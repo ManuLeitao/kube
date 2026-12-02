@@ -24,14 +24,4 @@
   roles:
     - efs
 
-- name: Install Argo CD
-  hosts: control_plane
-  become: true
-  roles:
-    - argocd
-
-- name: Deploy Traefik ingress controller
-  hosts: control_plane
-  become: true
-  roles:
-    - traefik
+- import_playbook: public-apps.yaml

@@ -1,55 +1,25 @@
 - name: Install Helm if not present
   ansible.builtin.shell:
-    cmd: curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+    cmd: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
     creates: /usr/local/bin/helm
 
-- name: Add Traefik Helm repo
-  ansible.builtin.command:
-    cmd: helm repo add traefik https://traefik.github.io/charts
-  register: repo_add
-  changed_when: "'already exists' not in repo_add.stdout"
-
-- name: Update Helm repos
-  ansible.builtin.command:
-    cmd: helm repo update
-
-- name: Create traefik namespace
-  kubernetes.core.k8s:
-    name: traefik
-    api_version: v1
-    kind: Namespace
-    state: present
-
-- name: Deploy Traefik via Helm
-  ansible.builtin.command:
-    cmd: >
-      helm upgrade --install traefik traefik/traefik
-      --namespace traefik
-      --set service.spec.type=NodePort
-      --set ports.web.nodePort=30080
-      --set ports.websecure.nodePort=30444
-    creates: /etc/traefik-installed
-
-- name: Mark Traefik as installed
-  ansible.builtin.file:
-    path: /etc/traefik-installed
-    state: touch
-
-- name: Create IngressRoute for Argo CD
-  kubernetes.core.k8s:
-    state: present
-    definition:
-      apiVersion: traefik.io/v1alpha1
-      kind: IngressRoute
-      metadata:
-        name: argocd
-        namespace: argocd
-      spec:
-        entryPoints:
-          - web
-        routes:
-          - match: Host(`argocd.34.251.243.113.sslip.io`)
-            kind: Rule
-            services:
-              - name: argocd-server
-                port: 80
+- name: Install or update the Traefik ingress controller
+  kubernetes.core.helm:
+    release_name: traefik
+    chart_ref: traefik
+    chart_repo_url: https://traefik.github.io/charts
+    chart_version: "{{ traefik_chart_version }}"
+    release_namespace: traefik
+    create_namespace: true
+    binary_path: /usr/local/bin/helm
+    release_values:
+      service:
+        spec:
+          type: NodePort
+      ports:
+        web:
+          nodePort: "{{ traefik_http_nodeport }}"
+        websecure:
+          nodePort: "{{ traefik_https_nodeport }}"
+    wait: true
+    timeout: 10m

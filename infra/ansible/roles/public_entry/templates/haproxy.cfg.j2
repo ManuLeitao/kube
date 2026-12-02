@@ -1,0 +1,30 @@
+global
+    maxconn 2048
+    chroot /var/lib/haproxy/empty
+    user haproxy
+    group haproxy
+
+defaults
+    timeout connect 5s
+    timeout client  60s
+    timeout server  60s
+
+frontend public_http
+    bind {{ ansible_host }}:80
+    mode http
+    acl acme_challenge path_beg /.well-known/acme-challenge/
+    http-request redirect scheme https code 308 unless acme_challenge
+    default_backend traefik_http
+
+backend traefik_http
+    mode http
+    server traefik {{ ansible_host }}:{{ traefik_http_nodeport }}
+
+frontend public_https
+    bind {{ ansible_host }}:443
+    mode tcp
+    default_backend traefik_https
+
+backend traefik_https
+    mode tcp
+    server traefik {{ ansible_host }}:{{ traefik_https_nodeport }}

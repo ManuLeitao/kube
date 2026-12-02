@@ -1,0 +1,37 @@
+- name: Install HAProxy on the public entry node
+  ansible.builtin.dnf:
+    name: haproxy
+    state: present
+
+- name: Create the empty directory used by HAProxy after binding its ports
+  ansible.builtin.file:
+    path: /var/lib/haproxy/empty
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure the public HTTP and HTTPS listeners
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: /usr/sbin/haproxy -c -f %s
+  register: haproxy_config
+
+- name: Start HAProxy and enable it at boot
+  ansible.builtin.systemd_service:
+    name: haproxy
+    enabled: true
+    state: "{{ 'restarted' if haproxy_config.changed else 'started' }}"
+
+# One-time migration of the lab's old HTTP shortcut to a specific pod.
+- name: Remove the legacy DNAT rule after the listeners are running
+  ansible.builtin.iptables:
+    table: nat
+    chain: PREROUTING
+    protocol: tcp
+    destination_port: "80"
+    jump: DNAT
+    to_destination: "10.244.1.9:8000"
+    state: absent

@@ -1,0 +1,10 @@
+- name: Configure public HTTPS and publish Argo CD
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  roles:
+    - traefik
+    - public_entry
+    - cert_manager
+    - argocd

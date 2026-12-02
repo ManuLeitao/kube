@@ -1,0 +1,9 @@
+public_domain: "34.251.243.113.sslip.io"
+traefik_http_nodeport: 30080
+traefik_https_nodeport: 30444
+traefik_chart_version: "43.0.0"
+cert_manager_version: "v1.19.6"
+argocd_version: "v3.6.3"
+
+# Optional ACME contact. Set it here or pass -e acme_email=... at deployment.
+acme_email: ""
