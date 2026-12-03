@@ -25,7 +25,7 @@ spec:
             - {name: http, containerPort: 8080}
             - {name: management, containerPort: 9000}
           env:
-            - {name: KC_HOSTNAME, value: "https://keycloack.34.251.243.113.sslip.io"}
+            - {name: KC_HOSTNAME, value: "https://keycloak.34.251.243.113.sslip.io"}
             - {name: KC_PROXY_HEADERS, value: xforwarded}
             - {name: KC_HTTP_ENABLED, value: "true"}
             - {name: KC_HEALTH_ENABLED, value: "true"}
@@ -89,10 +89,10 @@ metadata:
 spec:
   ingressClassName: traefik
   tls:
-    - hosts: [keycloack.34.251.243.113.sslip.io]
+    - hosts: [keycloak.34.251.243.113.sslip.io]
       secretName: keycloak-public-tls
   rules:
-    - host: keycloack.34.251.243.113.sslip.io
+    - host: keycloak.34.251.243.113.sslip.io
       http:
         paths:
           - path: /
