@@ -54,6 +54,7 @@
               issuer: "https://dex.{{ public_domain }}"
               clientID: argocd
               clientSecret: $oidc.dex.clientSecret
+              enablePKCEAuthentication: true
               requestedScopes: ["openid", "profile", "email", "groups"]
       register: argocd_oidc_config
 
