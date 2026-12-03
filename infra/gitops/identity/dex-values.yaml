@@ -18,6 +18,7 @@ config:
       inCluster: true
   oauth2:
     responseTypes: [code]
+    skipApprovalScreen: true
     pkce:
       enforce: true
       codeChallengeMethodsSupported: [S256]
