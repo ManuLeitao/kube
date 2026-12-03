@@ -1,0 +1,70 @@
+- name: Configure Argo CD OIDC and RBAC
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Apply Argo CD's sealed OIDC client secret
+      kubernetes.core.k8s:
+        state: present
+        src: "{{ playbook_dir }}/roles/argocd/files/argocd-oidc-client-secret.yaml"
+
+    - name: Wait for Argo CD's OIDC client secret to be unsealed
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Secret
+        namespace: argocd
+        name: argocd-secret
+      register: argocd_oidc_secret
+      until: >-
+        argocd_oidc_secret.resources | default([]) | length == 1
+        and 'oidc.dex.clientSecret' in
+        (argocd_oidc_secret.resources[0].data | default({}))
+      retries: 30
+      delay: 5
+      no_log: true
+
+    - name: Configure Argo CD OIDC
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: argocd-cm
+            namespace: argocd
+          data:
+            url: "https://argocd.{{ public_domain }}"
+            oidc.config: |
+              name: Dex
+              issuer: "https://dex.{{ public_domain }}"
+              clientID: argocd
+              clientSecret: $oidc.dex.clientSecret
+              requestedScopes: ["openid", "profile", "email", "groups"]
+      register: argocd_oidc_config
+
+    - name: Configure Argo CD group permissions
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: argocd-rbac-cm
+            namespace: argocd
+          data:
+            policy.default: role:readonly
+            scopes: "[groups]"
+            policy.csv: |
+              g, kube-admins, role:admin
+              g, kube-readers, role:readonly
+      register: argocd_rbac_config
+
+    - name: Restart Argo CD server when its authentication config changes
+      ansible.builtin.command: kubectl -n argocd rollout restart deployment/argocd-server
+      when: argocd_oidc_config.changed or argocd_rbac_config.changed
+
+    - name: Wait for Argo CD server after an authentication config change
+      ansible.builtin.command: kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
+      changed_when: false
+      when: argocd_oidc_config.changed or argocd_rbac_config.changed

@@ -7,6 +7,9 @@ envVars:
   - name: DEX_CLIENT_SECRET
     valueFrom:
       secretKeyRef: {name: identity-credentials, key: dex-client-secret}
+  - name: ARGOCD_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef: {name: argocd-dex-client, key: client-secret}
 config:
   issuer: https://dex.34.251.243.113.sslip.io
   storage:
@@ -24,6 +27,11 @@ config:
       public: true
       redirectURIs:
         - http://localhost:8000
+    - id: argocd
+      name: Argo CD
+      secretEnv: ARGOCD_CLIENT_SECRET
+      redirectURIs:
+        - https://argocd.34.251.243.113.sslip.io/auth/callback
   connectors:
     - type: oidc
       id: keycloak

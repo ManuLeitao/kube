@@ -546,6 +546,23 @@ Ces commandes servent a faire un etat general du cluster : `kubectl get all -A` 
 - [ ] Une policy d'admission a ete testee sur des ressources jetables.
 - [ ] La checklist d'auto-evaluation est executable.
 
+## 15. Connexion OIDC d'Argo CD avec Dex
+
+Le playbook `infra/ansible/argocd-auth.yaml`, appele apres `gitops.yaml` par `site.yaml`, configure OIDC et le RBAC d'Argo CD une fois l'application `identity` synchronisee.
+
+Le client OAuth d'Argo CD utilise un secret dedie. Depuis un poste avec un contexte kubectl vers le cluster Sealed Secrets, recuperer le certificat public du controleur et generer les deux SealedSecrets :
+
+```bash
+kubeseal --fetch-cert --controller-name sealed-secrets-controller --controller-namespace kube-system > sealed-secrets-cert.pem
+python scripts/seal-argocd-oidc-secret.py --cert sealed-secrets-cert.pem
+```
+
+Le script refuse d'ecraser ses sorties. Il genere un secret pour Dex dans `identity` et ajoute la meme cle au Secret `argocd-secret` dans `argocd`, sans remplacer les autres cles. Seuls les manifests scelles sont a versionner ; ne pas conserver ni commiter le secret en clair. Le certificat public peut etre reutilise pour preparer les manifests avant une reconstruction, a condition de restaurer les anciennes cles privees Sealed Secrets.
+
+Publier les changements dans `dev` et attendre leur synchronisation dans le depot miroir lu par Argo CD avant de lancer le playbook. Pour reconstruire le cluster, executer `site.yaml` avec la sauvegarde des cles privees Sealed Secrets, comme decrit dans la section de reprise.
+
+Apres le deploiement, tester un utilisateur du realm `kube` dans chacun des groupes `kube-admins` et `kube-readers`. Le premier doit disposer des droits administrateur Argo CD et le second de droits en lecture seule. Garder le compte local de secours actif jusqu'a validation des deux connexions.
+
 ## Ressources
 
 - `kube-bootstrap.pdf` : tutoriel et environnement de demarrage ;
