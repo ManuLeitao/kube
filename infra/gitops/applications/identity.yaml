@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: identity
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/ManuLeitao/kube.git
+      targetRevision: dev
+      path: infra/gitops/identity
+      ref: project
+    - repoURL: https://github.com/ManuLeitao/kube.git
+      targetRevision: dev
+      path: infra/gitops/identity/manifests
+    - repoURL: https://charts.dexidp.io
+      chart: dex
+      targetRevision: 0.26.0
+      helm:
+        releaseName: dex
+        valueFiles:
+          - $project/infra/gitops/identity/dex-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: identity
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

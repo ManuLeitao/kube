@@ -1,0 +1,18 @@
+- name: "Register {{ application.metadata.name }} with Argo CD"
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ application }}"
+
+- name: "Wait for Argo CD to sync {{ application.metadata.name }} and report Healthy"
+  kubernetes.core.k8s_info:
+    api_version: argoproj.io/v1alpha1
+    kind: Application
+    namespace: "{{ application.metadata.namespace }}"
+    name: "{{ application.metadata.name }}"
+  register: gitops_application
+  until:
+    - gitops_application.resources | default([]) | length == 1
+    - (gitops_application.resources[0].status.sync.status | default('')) == 'Synced'
+    - (gitops_application.resources[0].status.health.status | default('')) == 'Healthy'
+  retries: 90
+  delay: 10

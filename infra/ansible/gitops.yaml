@@ -1,0 +1,27 @@
+- name: Register applications with Argo CD
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  vars:
+    applications_dir: "{{ playbook_dir }}/../gitops/applications"
+  tasks:
+    - name: Restore backed-up sealing keys when supplied
+      ansible.builtin.include_tasks:
+        file: tasks/restore-sealing-keys.yaml
+        apply:
+          tags: [sealed_secrets]
+      when: sealed_secrets_key_backup | default('') | length > 0
+      tags: [sealed_secrets]
+
+    - name: Register Sealed Secrets
+      ansible.builtin.import_tasks: tasks/register-application.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/sealed-secrets.yaml') | from_yaml }}"
+      tags: [sealed_secrets]
+
+    - name: Register identity
+      ansible.builtin.import_tasks: tasks/register-application.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/identity.yaml') | from_yaml }}"
+      tags: [identity]

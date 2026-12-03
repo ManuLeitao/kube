@@ -25,3 +25,5 @@
     - efs
 
 - import_playbook: public-apps.yaml
+
+- import_playbook: gitops.yaml

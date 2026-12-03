@@ -1,0 +1,58 @@
+- name: Read the sealing key backup on the Ansible control machine
+  ansible.builtin.set_fact:
+    sealing_key_list: "{{ lookup('ansible.builtin.file', sealed_secrets_key_backup) | from_yaml }}"
+  no_log: true
+
+- name: Check that the backup is a nonempty Kubernetes Secret list
+  ansible.builtin.assert:
+    that:
+      - sealing_key_list.kind in ['List', 'SecretList']
+      - sealing_key_list['items'] | length > 0
+    fail_msg: Expected an export of the controller's sealing keys from kube-system.
+
+- name: Validate sealing keys before restoring them
+  ansible.builtin.assert:
+    that:
+      - item.kind == 'Secret'
+      - item.metadata.namespace == 'kube-system'
+      - "'sealedsecrets.bitnami.com/sealed-secrets-key' in item.metadata.labels"
+      - item.type == 'kubernetes.io/tls'
+      - item.data['tls.crt'] | length > 0
+      - item.data['tls.key'] | length > 0
+  loop: "{{ sealing_key_list['items'] }}"
+  no_log: true
+
+- name: List existing Secret names before recovery
+  ansible.builtin.command: kubectl -n kube-system get secrets -o name
+  register: existing_secret_names
+  changed_when: false
+
+- name: Restore missing sealing keys without replacing existing keys
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        namespace: kube-system
+        name: "{{ item.metadata.name }}"
+        labels: "{{ item.metadata.labels }}"
+      type: "{{ item.type }}"
+      data: "{{ item.data }}"
+  loop: "{{ sealing_key_list['items'] }}"
+  when: "('secret/' ~ item.metadata.name) not in existing_secret_names.stdout_lines"
+  register: restored_keys
+  no_log: true
+  diff: false
+
+- name: Find a running controller that needs to reload restored keys
+  ansible.builtin.command: kubectl -n kube-system get deployment sealed-secrets-controller --ignore-not-found -o name
+  register: sealing_controller
+  changed_when: false
+  when: restored_keys is changed
+
+- name: Reload sealing keys in the existing controller
+  ansible.builtin.command: kubectl -n kube-system rollout restart deployment/sealed-secrets-controller
+  when:
+    - restored_keys is changed
+    - sealing_controller.stdout | default('') | length > 0
