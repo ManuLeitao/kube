@@ -55,6 +55,7 @@ def main() -> None:
             "name": "argocd-secret",
             "namespace": "argocd",
             "annotations": {
+                "sealedsecrets.bitnami.com/managed": "true",
                 "sealedsecrets.bitnami.com/patch": "true",
                 "sealedsecrets.bitnami.com/skip-set-owner-references": "true",
             },

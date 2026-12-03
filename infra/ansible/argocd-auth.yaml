@@ -4,6 +4,20 @@
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
   tasks:
+    - name: Allow Sealed Secrets to patch Argo CD's existing Secret
+      kubernetes.core.k8s:
+        state: patched
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: argocd-secret
+            namespace: argocd
+            annotations:
+              sealedsecrets.bitnami.com/managed: "true"
+              sealedsecrets.bitnami.com/patch: "true"
+              sealedsecrets.bitnami.com/skip-set-owner-references: "true"
+
     - name: Apply Argo CD's sealed OIDC client secret
       kubernetes.core.k8s:
         state: present
