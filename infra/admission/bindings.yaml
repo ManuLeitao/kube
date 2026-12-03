@@ -1,0 +1,101 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-labels-deny
+spec:
+  policyName: require-labels
+  validationActions: ["Deny"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["deny"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-labels-warn
+spec:
+  policyName: require-labels
+  validationActions: ["Warn", "Audit"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["warn"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-resources-deny
+spec:
+  policyName: require-resources
+  validationActions: ["Deny"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["deny"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-resources-warn
+spec:
+  policyName: require-resources
+  validationActions: ["Warn", "Audit"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["warn"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: allowed-registries-deny
+spec:
+  policyName: allowed-registries
+  validationActions: ["Deny"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["deny"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: allowed-registries-warn
+spec:
+  policyName: allowed-registries
+  validationActions: ["Warn", "Audit"]
+  paramRef:
+    name: admission-params
+    namespace: kube-admission
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kube-admission/mode, operator: In, values: ["warn"]}
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: ["kube-system", "kube-public", "kube-node-lease"]}

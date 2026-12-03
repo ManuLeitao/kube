@@ -1,0 +1,159 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: require-labels
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    - name: name
+      expression: >-
+        has(object.metadata.name) && object.metadata.name != '' ? object.metadata.name :
+        has(object.metadata.generateName) ? object.metadata.generateName + '*' : '?'
+    - name: required
+      expression: >-
+        'requiredLabels' in params.data ?
+        params.data.requiredLabels.split(',').map(l, l.trim()).filter(l, l != '') : []
+    - name: objectLabels
+      expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: podLabels
+      expression: >-
+        object.kind == 'Pod' ? variables.objectLabels :
+        object.kind == 'CronJob' ?
+          (has(object.spec.jobTemplate.spec.template.metadata) &&
+           has(object.spec.jobTemplate.spec.template.metadata.labels) ?
+           object.spec.jobTemplate.spec.template.metadata.labels : {}) :
+          (has(object.spec.template.metadata) && has(object.spec.template.metadata.labels) ?
+           object.spec.template.metadata.labels : {})
+  validations:
+    - expression: "variables.required.all(l, l in variables.objectLabels)"
+      reason: Invalid
+      messageExpression: >-
+        object.kind + ' ' + variables.name + ' : labels obligatoires manquants : ' +
+        variables.required.filter(l, !(l in variables.objectLabels)).join(', ')
+    - expression: "object.kind == 'Pod' || variables.required.all(l, l in variables.podLabels)"
+      reason: Invalid
+      messageExpression: >-
+        object.kind + ' ' + variables.name + ' : labels obligatoires manquants sur le template de pod : ' +
+        variables.required.filter(l, !(l in variables.podLabels)).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: require-resources
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    - name: name
+      expression: >-
+        has(object.metadata.name) && object.metadata.name != '' ? object.metadata.name :
+        has(object.metadata.generateName) ? object.metadata.generateName + '*' : '?'
+    - name: podSpec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    - name: containers
+      expression: >-
+        variables.podSpec.containers +
+        (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    - name: nonCompliant
+      expression: >-
+        variables.containers.filter(c,
+          !has(c.resources) || !has(c.resources.requests) || !has(c.resources.limits) ||
+          !['cpu', 'memory'].all(r, r in c.resources.requests && r in c.resources.limits)
+        ).map(c, c.name)
+  validations:
+    - expression: "size(variables.nonCompliant) == 0"
+      reason: Invalid
+      messageExpression: >-
+        object.kind + ' ' + variables.name +
+        ' : requests et limits CPU/mémoire obligatoires, absents sur : ' +
+        variables.nonCompliant.join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: allowed-registries
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    - name: name
+      expression: >-
+        has(object.metadata.name) && object.metadata.name != '' ? object.metadata.name :
+        has(object.metadata.generateName) ? object.metadata.generateName + '*' : '?'
+    - name: podSpec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    - name: allowed
+      expression: >-
+        'allowedRegistries' in params.data ?
+        params.data.allowedRegistries.split(',').map(p, p.trim()).filter(p, p != '') : []
+    - name: images
+      expression: >-
+        (variables.podSpec.containers +
+         (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+        ).map(c, c.image).map(i,
+          size(i.split('/')) > 1 &&
+          (i.split('/')[0].contains('.') || i.split('/')[0].contains(':') || i.split('/')[0] == 'localhost') ?
+          i : 'docker.io/' + (i.contains('/') ? i : 'library/' + i))
+    - name: forbidden
+      expression: "variables.images.filter(i, !variables.allowed.exists(p, i.startsWith(p)))"
+  validations:
+    - expression: "size(variables.forbidden) == 0"
+      reason: Forbidden
+      messageExpression: >-
+        object.kind + ' ' + variables.name + ' : images hors des registres autorisés : ' +
+        variables.forbidden.join(', ')
