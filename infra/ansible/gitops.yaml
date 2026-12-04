@@ -25,3 +25,9 @@
       vars:
         application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/identity.yaml') | from_yaml }}"
       tags: [identity]
+
+    - name: Register admission policies
+      ansible.builtin.import_tasks: tasks/register-application.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/admission.yaml') | from_yaml }}"
+      tags: [admission]
