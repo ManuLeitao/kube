@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mysql-init-laravel
+  labels:
+    app.kubernetes.io/name: mysql-init-laravel
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  activeDeadlineSeconds: 780
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mysql-init-laravel
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: init
+          image: mysql:8.0.46
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef: {name: mysql-admin, key: rootPassword}
+            - name: LARAVEL_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mysql-laravel, key: DB_PASSWORD}
+          command: [sh, -ec]
+          args:
+            - |
+              case "$LARAVEL_PASSWORD" in
+                ''|*[!0-9a-f]*) echo "Expected a hex-encoded Laravel credential" >&2; exit 1 ;;
+              esac
+              until mysql --host=mysql --user=root --connect-timeout=3 --execute='SELECT 1' >/dev/null 2>&1; do
+                sleep 5
+              done
+              mysql --host=mysql --user=root <<SQL
+              CREATE DATABASE IF NOT EXISTS laravel CHARACTER SET utf8mb4;
+              CREATE USER IF NOT EXISTS 'laravel'@'%' IDENTIFIED BY '${LARAVEL_PASSWORD}';
+              ALTER USER 'laravel'@'%' IDENTIFIED BY '${LARAVEL_PASSWORD}';
+              GRANT ALL PRIVILEGES ON laravel.* TO 'laravel'@'%';
+              SQL
+              MYSQL_PWD="$LARAVEL_PASSWORD" mysql --host=mysql --user=laravel --database=laravel --execute='SELECT VERSION(), DATABASE()'
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}

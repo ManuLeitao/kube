@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mysql-operator
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/mysql/mysql-operator.git
+      targetRevision: 8e6b2a0dcdc088ca25527155f991490e08a30200
+      path: helm/mysql-operator
+      helm:
+        valuesObject:
+          image:
+            tag: 8.0.45-2.0.21-aarch64
+    - repoURL: https://github.com/ManuLeitao/kube.git
+      targetRevision: dev
+      path: app/gitops/db/operator
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mysql-operator
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

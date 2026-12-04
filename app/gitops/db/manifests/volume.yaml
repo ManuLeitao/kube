@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: laravel-mysql
+  labels:
+    app.kubernetes.io/name: mysql
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=false
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: mysql-efs
+  claimRef:
+    name: datadir-mysql-0
+    namespace: projet-kube
+  hostPath:
+    path: /mnt/efs/laravel-mysql
+    type: DirectoryOrCreate

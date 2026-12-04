@@ -1,0 +1,62 @@
+disableLookups: true
+credentials:
+  root:
+    secretName: mysql-admin
+tls:
+  useSelfSigned: true
+serverVersion: "8.0.46"
+serverInstances: 1
+routerInstances: 1
+datadirVolumeClaimTemplate:
+  storageClassName: mysql-efs
+  accessModes: ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+serverConfig:
+  mycnf: |
+    [mysqld]
+    innodb_flush_method=fsync
+    innodb_buffer_pool_size=128M
+    loose-group_replication_message_cache_size=128M
+podSpec:
+  nodeSelector:
+    kubernetes.io/arch: arm64
+  initContainers:
+    - name: fixdatadir
+      image: &operatorImage container-registry.oracle.com/mysql/community-operator:8.0.45-2.0.21-aarch64
+      command:
+        - bash
+        - -ec
+        - |
+          awk '$5 == "/var/lib/mysql" && / - nfs4? / {found=1} END {exit !found}' /proc/self/mountinfo
+          chown 27:27 /var/lib/mysql
+          chmod 0700 /var/lib/mysql
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+    - name: initconf
+      image: *operatorImage
+      resources: &sidecarResources
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 384Mi}
+    - name: initmysql
+      image: &serverImage container-registry.oracle.com/mysql/community-server:8.0.46-aarch64
+      resources: &serverResources
+        requests: {cpu: 200m, memory: 512Mi}
+        limits: {cpu: "1", memory: 1Gi}
+  containers:
+    - name: sidecar
+      image: *operatorImage
+      resources: *sidecarResources
+    - name: mysql
+      image: *serverImage
+      resources: *serverResources
+router:
+  podSpec:
+    nodeSelector:
+      kubernetes.io/arch: arm64
+    containers:
+      - name: router
+        image: container-registry.oracle.com/mysql/community-router:8.0.46-aarch64
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 300m, memory: 192Mi}

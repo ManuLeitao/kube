@@ -25,3 +25,15 @@
       vars:
         application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/identity.yaml') | from_yaml }}"
       tags: [identity]
+
+    - name: Register MySQL Operator
+      ansible.builtin.import_tasks: tasks/register-application.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/mysql-operator.yaml') | from_yaml }}"
+      tags: [mysql]
+
+    - name: Register MySQL for Laravel
+      ansible.builtin.import_tasks: tasks/register-application.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/mysql.yaml') | from_yaml }}"
+      tags: [mysql]
