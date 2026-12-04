@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-admission
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: admission-params
+  namespace: kube-admission
+data:
+  requiredLabels: "app.kubernetes.io/name"
+  # TODO: registre privé (P2)
+  allowedRegistries: "registry.example.invalid/"
