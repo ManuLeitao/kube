@@ -10,5 +10,4 @@ metadata:
   namespace: kube-admission
 data:
   requiredLabels: "app.kubernetes.io/name"
-  # TODO: registre privé (P2)
-  allowedRegistries: "registry.example.invalid/"
+  allowedRegistries: "ghcr.io/epitechmscpropromo2027/"
