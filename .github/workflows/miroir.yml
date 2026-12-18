@@ -1,132 +1,47 @@
-name: Sceller le jeton GHCR de lecture
+name: Synchroniser le miroir personnel
 
 on:
   push:
-    branches: [feat/laravel-helm]
-    paths: [.github/workflows/miroir.yml]
+  workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
-  sceller:
-    if: >-
-      github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5' &&
-      github.ref == 'refs/heads/feat/laravel-helm' &&
-      github.event_name == 'push' && !github.event.deleted
+  synchroniser:
+    if: github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5'
+    concurrency:
+      group: miroir-personnel
+      cancel-in-progress: false
     runs-on: self-hosted
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    defaults:
-      run:
-        shell: bash
-    env:
-      MANIFEST: app/gitops/app/manifests/ghcr-pull-secret.yaml
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-
-      - name: Vérifier le certificat et kubeseal
-        run: |
-          test ! -e "$MANIFEST"
-          dir="$(mktemp -d "$RUNNER_TEMP/kube-seal.XXXXXXXX")"
-          echo "SEAL_DIR=$dir" >> "$GITHUB_ENV"
-          cd "$dir"
-          echo 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUV6VENDQXJXZ0F3SUJBZ0lSQUt1R3d1NnlONGs2OHJ5REN3bW1oNVl3RFFZSktvWklodmNOQVFFTEJRQXcKQURBZUZ3MHlOakV5TURNeE1UVTNNalphRncwek5qRXhNekF4TVRVM01qWmFNQUF3Z2dJaU1BMEdDU3FHU0liMwpEUUVCQVFVQUE0SUNEd0F3Z2dJS0FvSUNBUURuMjRpUWdIQnkySkNkYjdiaTB5ZmIvMzdKSXpiZVVtdnVWMHhxCmNPY3ZxZ3NOQVk5M3BDRFpZSTl5K0R5MDdpMnI1a2FWT0kwSEljMXlkRzJpR2VtYnAvSms5VXRRSU0yTVdMd2wKa1BvVjg1VEFDeTRDK3BLdk1HcVBGYm40NDdiK2NzZHZvSVNjWVpiazJvYW9FaThDZDlKS0ViMllJaHdjeVplQgpYTzRlNWFxNFdqSDBEeXlSZzEvQzIyLzRvU08rVzU5VUhPUUdOSE43a29neFlhTitxc3J5ZFdTVjBoV2lIclVsCktOMVBWRnhYWFR6Q3dyU1YybFhaZkxaZ0pmTGlkTlVOMm9zZ3JnbjkxNjJJZllqbm5VUjFjWXo4OHVtVjdGeFQKTHpzdFFRZHpvVWdYNWJQMTFWVmdRcHJ2MWw4WjZEb1hsZlk4U1BNVmM3V2EwbFBnVC9zTlVBK2RrYmRRMmNxSQpIdXpuQ0ljTTFvQldNMXJpcGY1enQ4bmVndHlsY2E2ZnVyWEdrbzVVTGJud0F4anJScTd0cFpZU3FUMGFHQ1ZRClZpeHVJbnNNMXFHSXFCbTBEUHhURFh4cGFCZkRlSHBRc2RQdUNVSFErU3hpaFdNUUJRSXFLd1FoVEZ6YWg4SDgKQldEM20rUDAzRXFlWHFoTElnVUFxZmxkOTFBQjk4eFNQQmYvT2lRUjJ0d1FiSGlrNVdiTkRXbGdPeUZ3OHBTMwpTSVFLOTNGbHU3TUJENVpVNyt2K2xMUElsWm1FeXI4MU5KVG01cFhXV1MraTlsT0x4c3gxQnltWjlEczlEc0xrCkYrcUFha3VCRXpYM2tjdVQ0K1NTczVRR1h0RC92ZlAwYWFTM1RRN0gxL2pXMXkzSkdqbDJHTHUzV0x5MllHSnUKN2ZmZHlRSURBUUFCbzBJd1FEQU9CZ05WSFE4QkFmOEVCQU1DQUFFd0R3WURWUjBUQVFIL0JBVXdBd0VCL3pBZApCZ05WSFE0RUZnUVVXZEhJSWlZZkptZzJZT2swUThsZ3dhaVBBS3N3RFFZSktvWklodmNOQVFFTEJRQURnZ0lCCkFFYURYdmk2ZGxLcWx3VDJYYzZpL01mSXEwZ1VVVTdzN1dlUmxSRDMyU0N1QURLV0ViV3hBOSsyNVhvbk85c0sKSlJMUXN4UDBNN0g5TW1oNW9ZOUdWS2pWWjl4Sit6RDdDa2JvTzBuaGRrUkpRRUJLRC90cTZ5SEhsK0taVFdrOAovZDczTmtyUmlsVEJtR3ZhNDFiL01hRUJQN0pHaVpMck9JK3FxYmNOQWV1dW44YkcyOFd6aUUzdDRHVlp3T1ZUClc2TDArR3N6YUZIeDg5cHhjKzBneU9IYTJpVDhaSEtlNWZEQkhtbXBub0hYWU1Wcm5xMG1ta1hrazRwY3k0WUkKNFNiRnNQNG5PdkQzc3oraHBTbDh6dEJFYnhtc0N5MDRERlVDUDd2blNiYitaYmJMUTBQa3pPVzlWcThwdVhaRwpSR2RHYmpEakJYcUUwVlNESU1xMTV3dE5JRlc3WDhIM3VVbnk4TlA4clNFVm5LdE8zaFcvZlJ1ejZtL0RiVnFnCjliaGJibExxQUhTbzFXYTNNcm1Xd3RhWURvZksxWG5pRVRCa3BDOWpSQzFaWmZCT3NjOGRZYjdCMVd5Z2ExVmgKNmd3VFdrMzFRTHFXRURzV05rcmh4RlpUK0FzU0dzQm1HSWUzTk80VUcraGh0SGlaODNvZ1l3L0g4ajlBVTZ3Zgo1M1VSRjhSMXB5VVVNY0dxNC9HdkxZVE41NVZ4U0FaNCtvdEVEdkUwNE4rRC93UTB5c2l2SUxOWUJJMDZMbzR2CmhabmV1ZHh6NHM0aG0wNElPdDV5c1g0dEt4REpTVFhZUFdZWHJtQjdOTzZhZFFCVmMvL25ZVXI1bGJDeklPMkkKTUxkMmxFcE9sOUV1OWVQWXZ4RG92cjNBSTh2eVZDeG1KU3Qya2l6T29xUEgKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQ==' | base64 -d > cluster.crt
-          echo '8071fb636f1e952aa79e01693a938adcae605a992c767fd9fd347093bdf680f2  cluster.crt' | sha256sum -c -
-          case "$(uname -m)" in
-            x86_64) arch=amd64; digest=666b5db6788ad1dedb56e2d97064e1cc3779aa77bbd6f4b56b62beeb1941ed79 ;;
-            aarch64|arm64) arch=arm64; digest=8a73c0b252f6c0e8752a7a749da51f55a6e99dc5603e3bd29ed3c00ff9e82db2 ;;
-            *) exit 1 ;;
-          esac
-          curl -fsSL --retry 3 "https://github.com/bitnami/sealed-secrets/releases/download/v0.41.2/kubeseal-0.41.2-linux-$arch.tar.gz" -o seal.tar.gz
-          echo "$digest  seal.tar.gz" | sha256sum -c -
-          tar -xzf seal.tar.gz kubeseal
-          chmod 700 kubeseal
-          ./kubeseal --version
-
-      - name: Sceller pour projet-kube sans écrire le jeton en clair
-        env:
-          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
-        run: |
-          python3 -I - <<'PY'
-          import base64, json, os, re, subprocess, urllib.request
-          from pathlib import Path
-
-          token = os.environ.pop('GHCR_PULL_TOKEN').strip()
-          if not token:
-              raise SystemExit('Secret GHCR_PULL_TOKEN absent ou vide.')
-
-          # Identifier le propriétaire réel du jeton et refuser un jeton de publication.
-          request = urllib.request.Request('https://api.github.com/user',
-              headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'})
-          with urllib.request.urlopen(request, timeout=20) as reply:
-              username = json.load(reply)['login']
-              scopes = {s.strip() for s in reply.headers.get('X-OAuth-Scopes', '').split(',')}
-          if 'read:packages' not in scopes or scopes & {'write:packages', 'delete:packages', 'repo', 'workflow'}:
-              raise SystemExit('Utiliser un PAT classique limité à read:packages.')
-
-          auth = base64.b64encode(f'{username}:{token}'.encode()).decode('ascii')
-          config = json.dumps({'auths': {'ghcr.io': {'auth': auth}}}).encode()
-          directory = Path(os.environ['SEAL_DIR'])
-          process = subprocess.run(
-              [str(directory / 'kubeseal'), '--cert', str(directory / 'cluster.crt'), '--raw',
-               '--scope', 'strict', '--namespace', 'projet-kube', '--name', 'ghcr-pull-secret'],
-              input=config, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-          )
-          encrypted = process.stdout.strip().decode('ascii')
-          if process.returncode or not re.fullmatch(r'[A-Za-z0-9+/]{400,}={0,2}', encrypted):
-              raise SystemExit('Échec du scellement, aucune donnée exportée.')
-          manifest = f"""---
-          apiVersion: bitnami.com/v1alpha1
-          kind: SealedSecret
-          metadata:
-            name: ghcr-pull-secret
-            namespace: projet-kube
-            labels:
-              app.kubernetes.io/name: laravel
-              app.kubernetes.io/part-of: kube
-            annotations:
-              argocd.argoproj.io/sync-wave: "-2"
-          spec:
-            encryptedData:
-              .dockerconfigjson: {encrypted}
-            template:
-              metadata:
-                name: ghcr-pull-secret
-                namespace: projet-kube
-                labels:
-                  app.kubernetes.io/name: laravel
-                  app.kubernetes.io/part-of: kube
-              type: kubernetes.io/dockerconfigjson
-          """
-          if token in manifest or auth in manifest or base64.b64encode(config).decode() in manifest:
-              raise SystemExit('Échec du contrôle avant écriture.')
-          with Path(os.environ['MANIFEST']).open('x', encoding='utf-8') as output:
-              output.write(manifest)
-          PY
-
-      - name: Ajouter le seul manifeste chiffré sur la branche Epitech
-        id: enregistrer
+      - name: Copier les branches et les tags
         env:
           SOURCE_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+          MIRROR_REPO: ManuLeitao/kube
         run: |
-          git add -- "$MANIFEST"
-          test "$(git diff --cached --name-only)" = "$MANIFEST"
-          git diff --cached --check
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'add : secret de lecture GHCR scellé pour Laravel' -- "$MANIFEST"
+          # Répertoire unique pour les exécutions successives du runner.
+          cd "$(mktemp -d "$RUNNER_TEMP/miroir.XXXXXXXX")"
+          # Git utilise le jeton fourni pour chaque commande HTTPS.
+          # Expansion différée par Git dans le processus du helper.
           # shellcheck disable=SC2016
-          helper='!f() { echo username=x-access-token; echo "password=$SOURCE_TOKEN"; }; f'
-          git -c credential.helper= -c credential.helper="$helper" push \
-            "https://github.com/EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5.git" HEAD:refs/heads/feat/laravel-helm
+          helper='!f() { echo username=x-access-token; echo "password=$GIT_AUTH_TOKEN"; }; f'
 
-      - name: Conserver le manifeste chiffré si le dépôt refuse le push
-        if: failure() && steps.enregistrer.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ghcr-pull-sealed
-          path: app/gitops/app/manifests/ghcr-pull-secret.yaml
-          retention-days: 1
-          if-no-files-found: error
+          GIT_AUTH_TOKEN="$SOURCE_TOKEN" git -c credential.helper="$helper" \
+            clone --bare "https://github.com/${GITHUB_REPOSITORY}.git" source.git
+
+          GIT_AUTH_TOKEN="$MIRROR_TOKEN" git -C source.git -c credential.helper="$helper" \
+            push --atomic --prune "https://github.com/${MIRROR_REPO}.git" \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
+
+  publier-app:
+    if: >-
+      github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5' &&
+      github.ref == 'refs/heads/dev' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && !github.event.deleted))
+    uses: ./.github/workflows/publier-app.yml
+    secrets:
+      GHCR_PUSH_TOKEN: ${{ secrets.GHCR_PUSH_TOKEN }}

@@ -25,6 +25,8 @@ Le rendu doit contenir un Deployment, un Service ClusterIP, une ConfigMap et un 
 
 Le contrôleur Sealed Secrets est déjà installé sur le cluster. Il permet de conserver dans le miroir public uniquement les données chiffrées. Le scellement strict lie chaque valeur au nom du Secret et au namespace. Un changement de nom ou de namespace exige un nouveau scellement. Conserver la sauvegarde des clés du contrôleur pour une reconstruction du cluster.
 
+Les deux SealedSecrets applicatifs sont déjà versionnés. Le job temporaire de scellement sur le dépôt Epitech a utilisé le secret Actions `GHCR_PULL_TOKEN` puis a été retiré. Modifier ce secret dans GitHub ne renouvelle pas automatiquement le manifeste. Pour une rotation, sceller le nouveau jeton pour le même nom et le même namespace, vérifier le téléchargement sur le cluster, puis révoquer l’ancien jeton.
+
 Les manifests chiffrés résident dans `app/gitops/app/manifests/`, hors du chart. Le script `scripts/seal-laravel-credentials.py` utilise Python 3, PyYAML et `kubeseal`. Il refuse d’écraser un manifeste existant. Ne pas régénérer `APP_KEY` à chaque livraison. Pour la première création uniquement, utiliser le certificat public authentifié du contrôleur du cluster cible.
 
 ```sh
