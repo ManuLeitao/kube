@@ -1,0 +1,110 @@
+name: Publier Laravel ARM64 sur GHCR
+
+# Aucun déclencheur push ou manuel sur le miroir.
+on:
+  workflow_call:
+    secrets:
+      GHCR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  arm64:
+    if: >-
+      github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5' &&
+      github.ref == 'refs/heads/dev' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && !github.event.deleted))
+    runs-on: self-hosted
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ghcr.io/manuleitao/kube-app:sha-${{ github.sha }}
+    steps:
+      - name: Vérifier la configuration de publication
+        id: config
+        env:
+          CONFIGURED: ${{ secrets.GHCR_TOKEN != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::notice::GHCR_TOKEN absent sur le dépôt Epitech. Publication ignorée."
+            echo "Publication ignorée. Ajouter GHCR_TOKEN sur le dépôt Epitech puis relancer le job." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.config.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Détecter les changements applicatifs
+        id: sources
+        if: steps.config.outputs.configured == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- app/src .github/workflows/publier-app.yml; then
+              echo "Aucun changement de l’image Laravel." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            else
+              status=$?
+              [[ "$status" == 1 ]] || exit "$status"
+            fi
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+      - name: Construire et tester l’image ARM64
+        if: steps.sources.outputs.build == 'true'
+        run: |
+          docker buildx build --platform linux/arm64 --load --provenance=false \
+            --label org.opencontainers.image.source=https://github.com/ManuLeitao/kube \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" app/src
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/arm64
+          docker run --rm --platform linux/arm64 --network none "$IMAGE" sh -ec '
+            test ! -e .env
+            test ! -e docker-compose.yaml
+            laravel-entrypoint php artisan migrate --force --no-interaction
+            laravel-entrypoint vendor/bin/phpunit
+          '
+
+      - name: Publier le paquet privé et vérifier son manifeste
+        if: steps.sources.outputs.build == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          def github(path):
+              req = urllib.request.Request("https://api.github.com" + path, headers={
+                  "Authorization": "Bearer " + os.environ["GHCR_TOKEN"]
+              })
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  return json.load(response)
+
+          if github("/user")["login"].lower() != "manuleitao":
+              raise SystemExit("GHCR_TOKEN doit appartenir à ManuLeitao.")
+          try:
+              package = github("/user/packages/container/kube-app")
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+              print("Premier envoi du paquet, privé par défaut.")
+          else:
+              if package["visibility"] != "private":
+                  raise SystemExit("Publication refusée, kube-app doit être privé.")
+          PY
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u ManuLeitao --password-stdin
+          unset GHCR_TOKEN
+          docker push "$IMAGE"
+          docker buildx imagetools inspect "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

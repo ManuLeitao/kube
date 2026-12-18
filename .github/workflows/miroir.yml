@@ -7,13 +7,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: miroir-personnel
-  cancel-in-progress: false
-
 jobs:
   synchroniser:
     if: github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5'
+    concurrency:
+      group: miroir-personnel
+      cancel-in-progress: false
     runs-on: self-hosted
     steps:
       - name: Copier les branches et les tags
@@ -22,7 +21,11 @@ jobs:
           MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
           MIRROR_REPO: ManuLeitao/kube
         run: |
+          # Répertoire unique pour les exécutions successives du runner.
+          cd "$(mktemp -d "$RUNNER_TEMP/miroir.XXXXXXXX")"
           # Git utilise le jeton fourni pour chaque commande HTTPS.
+          # Expansion différée par Git dans le processus du helper.
+          # shellcheck disable=SC2016
           helper='!f() { echo username=x-access-token; echo "password=$GIT_AUTH_TOKEN"; }; f'
 
           GIT_AUTH_TOKEN="$SOURCE_TOKEN" git -c credential.helper="$helper" \
@@ -32,3 +35,13 @@ jobs:
             push --atomic --prune "https://github.com/${MIRROR_REPO}.git" \
             '+refs/heads/*:refs/heads/*' \
             '+refs/tags/*:refs/tags/*'
+
+  publier-app:
+    if: >-
+      github.repository == 'EpitechMscProPromo2027/T-CLO-901-MLH-9-1-kube-5' &&
+      github.ref == 'refs/heads/dev' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && !github.event.deleted))
+    uses: ./.github/workflows/publier-app.yml
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
