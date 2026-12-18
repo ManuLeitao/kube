@@ -1,34 +1,26 @@
-# Utilisez une image Docker officielle pour PHP 7.4 avec Apache
-FROM php:8.2.8-apache
+FROM php:8.2-apache
 
-# Installez les extensions PHP nécessaires
-RUN docker-php-ext-install pdo_mysql
+RUN docker-php-ext-install pdo_mysql opcache \
+    && php -r 'exit(array_diff(["sqlite", "mysql"], PDO::getAvailableDrivers()) ? 1 : 0);' \
+    && apt-get update && apt-get install -y --no-install-recommends git unzip \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y git unzip p7zip-full
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+WORKDIR /var/www/html
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --no-progress
 
-# Installez Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+COPY . .
+RUN composer dump-autoload --optimize --no-interaction \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && install -d -o www-data -g www-data -m 750 /var/lib/laravel
 
-# Copiez les fichiers de l'application dans le conteneur
-COPY . /var/www/html/
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
+    SQLITE_DATABASE=/var/lib/laravel/database.sqlite
+RUN sed -ri 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
+    && a2enmod rewrite
 
-# Installez les dépendances de l'application
-RUN composer install
-
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
-    && chmod -R 755 /var/www/html/storage /var/www/html/bootstrap/cache
-
-# Modifiez la configuration d'Apache pour pointer vers le répertoire public
-ENV APACHE_DOCUMENT_ROOT /var/www/html/public
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
-RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
-
-# Activez le module Apache Rewrite
-RUN a2enmod rewrite
-
-# Cache PHP bytecode while checking for source changes on every request.
-RUN docker-php-ext-install opcache
-COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache-dev.ini
-
-# Exposez le port 80
-EXPOSE 80
+COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/laravel-entrypoint
+ENTRYPOINT ["laravel-entrypoint"]
+CMD ["apache2-foreground"]

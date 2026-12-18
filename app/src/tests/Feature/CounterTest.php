@@ -2,45 +2,41 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\WithFaker;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class CounterTest extends TestCase
 {
-    /**
-     * A basic feature test example.
-     *
-     * @return void
-     */
-    public function getCounter()
-    {
-        $response = $this->get('/api/counter/count');
+    use DatabaseTransactions;
 
-        $response->assertStatus(200);
+    public function test_counter_can_be_read()
+    {
+        $this->getJson('/api/counter/count')->assertOk();
     }
 
-    /** @test */
-    public function getCounterValue()
+    public function test_counter_has_a_numeric_value()
     {
-        $response = $this->get('/api/counter/count');
-
+        $response = $this->getJson('/api/counter/count');
         $response->assertJsonStructure(['value']);
+        $this->assertIsNumeric($response->json('value'));
     }
 
-    /** @test */
-    public function addCounter()
+    public function test_increment_returns_the_new_value()
     {
-        $response = $this->get('/api/counter/add');
+        $before = $this->getJson('/api/counter/count')->json('value');
+        $response = $this->getJson('/api/counter/add')->assertOk();
 
-        $response->assertStatus(200);
+        $this->assertEquals($before + 1, $response->json('value'));
     }
 
-    /** @test */
-    public function addCounterValue()
+    public function test_increment_is_visible_on_the_next_read()
     {
-        $response = $this->get('/api/counter/add');
-
+        $response = $this->getJson('/api/counter/add');
         $response->assertJsonStructure(['value']);
+
+        $this->assertEquals(
+            $response->json('value'),
+            $this->getJson('/api/counter/count')->assertOk()->json('value')
+        );
     }
 }
