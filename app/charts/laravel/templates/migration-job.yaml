@@ -1,0 +1,62 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrations
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "laravel.migrationLabels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  completions: 1
+  parallelism: 1
+  # Seul le contrôle de connexion est rejoué, jamais une migration en erreur.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "laravel.migrationLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "laravel.podDefaults" . | nindent 6 }}
+      affinity:
+        {{- include "laravel.workerAffinity" . | nindent 8 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ include "laravel.image" . | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          {{- include "laravel.runtime" . | nindent 10 }}
+          args:
+            - sh
+            - -ec
+            - |
+              if [ "${DB_CONNECTION:-}" != mysql ]; then
+                echo "Migration refusée : DB_CONNECTION doit être mysql." >&2
+                exit 1
+              fi
+              attempt=1
+              limit={{ .Values.migrations.connectionAttempts }}
+              until timeout {{ .Values.migrations.connectionTimeoutSeconds }}s php docker/check-mysql.php; do
+                echo "Échec de la vérification MySQL ($attempt/$limit)." >&2
+                if [ "$attempt" -ge "$limit" ]; then
+                  echo "Vérifier MySQL, les paramètres DB_* et APP_KEY. Migration annulée." >&2
+                  exit 1
+                fi
+                sleep {{ .Values.migrations.retryDelaySeconds }}
+                attempt=$((attempt + 1))
+              done
+              echo "Connexion MySQL validée. Application des migrations Laravel."
+              exec php artisan migrate --force --no-interaction

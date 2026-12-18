@@ -19,7 +19,7 @@ def render(*overrides):
     if result.returncode:
         raise ValueError(result.stderr)
     items = list(yaml.safe_load_all(result.stdout))
-    if len(items) != 4:
+    if len(items) != 5 or {item["kind"] for item in items} != {"Job", "Deployment", "Service", "Ingress", "ConfigMap"}:
         raise AssertionError("Unexpected number of resources")
     return {item["kind"]: item for item in items}
 
@@ -36,7 +36,8 @@ class LaravelChartTest(unittest.TestCase):
     def test_ingress_to_container(self):
         for resource in self.objects.values():
             self.assertEqual(NAMESPACE, resource["metadata"]["namespace"])
-            self.assertEqual("laravel", resource["metadata"]["labels"]["app.kubernetes.io/name"])
+            expected = "laravel-migrations" if resource["kind"] == "Job" else "laravel"
+            self.assertEqual(expected, resource["metadata"]["labels"]["app.kubernetes.io/name"])
         ingress = self.objects["Ingress"]
         self.assertEqual("letsencrypt-prod", ingress["metadata"]["annotations"]["cert-manager.io/cluster-issuer"])
         spec = ingress["spec"]
@@ -87,6 +88,70 @@ class LaravelChartTest(unittest.TestCase):
             self.assertEqual("http", http["port"])
             self.assertEqual("/" if probe == "readinessProbe" else "/robots.txt", http["path"])
 
+    def test_sync_waves_and_hook(self):
+        for kind, wave in {"ConfigMap": "-1", "Job": "0", "Service": "1",
+                           "Deployment": "1", "Ingress": "2"}.items():
+            annotations = self.objects[kind]["metadata"]["annotations"]
+            self.assertEqual(wave, annotations["argocd.argoproj.io/sync-wave"])
+            if kind != "Job":
+                self.assertNotIn("argocd.argoproj.io/hook", annotations)
+        manifests = CHART.parents[1] / "gitops/app/manifests"
+        for name in ("laravel-app", "ghcr-pull-secret"):
+            secret = yaml.safe_load((manifests / f"{name}.yaml").read_text(encoding="utf-8"))
+            self.assertEqual("SealedSecret", secret["kind"])
+            self.assertEqual(NAMESPACE, secret["metadata"]["namespace"])
+            self.assertEqual(name, secret["metadata"]["name"])
+            self.assertEqual("-2", secret["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"])
+        meta = self.objects["Job"]["metadata"]
+        self.assertEqual("laravel-migrations", meta["name"])
+        self.assertEqual("Sync", meta["annotations"]["argocd.argoproj.io/hook"])
+        self.assertEqual("BeforeHookCreation", meta["annotations"]["argocd.argoproj.io/hook-delete-policy"])
+
+    def test_job_lifecycle_and_isolation(self):
+        job = self.objects["Job"]["spec"]
+        self.assertEqual(1, job["completions"])
+        self.assertEqual(1, job["parallelism"])
+        self.assertEqual(0, job["backoffLimit"])
+        self.assertEqual(300, job["activeDeadlineSeconds"])
+        self.assertNotIn("ttlSecondsAfterFinished", job)
+        labels = job["template"]["metadata"]["labels"]
+        self.assertFalse(self.objects["Service"]["spec"]["selector"].items() <= labels.items())
+        self.assertFalse(self.deployment["selector"]["matchLabels"].items() <= labels.items())
+        pod = job["template"]["spec"]
+        self.assertEqual("Never", pod["restartPolicy"])
+        self.assertFalse(pod["automountServiceAccountToken"])
+        self.assertTrue(pod["securityContext"]["runAsNonRoot"])
+        self.assertEqual(1, len(pod["containers"]))
+        container = pod["containers"][0]
+        self.assertEqual(["sh", "-ec"], container["args"][:2])
+        script = container["args"][2]
+        self.assertIn("php docker/check-mysql.php", script)
+        self.assertTrue(script.rstrip().endswith("exec php artisan migrate --force --no-interaction"))
+        self.assertNotIn("args", self.web)
+        self.assertNotIn("command", self.web)
+
+    def test_job_uses_same_runtime_as_web(self):
+        changed = render("image.digest=sha256:" + "a" * 64, "appKeySecret=new-key",
+                         "mysql.passwordSecret=new-password", "image.pullSecret=new-pull",
+                         "resources.limits.cpu=750m")
+        for docs in (self.objects, changed):
+            job = docs["Job"]["spec"]["template"]["spec"]
+            web = docs["Deployment"]["spec"]["template"]["spec"]
+            for field in ("nodeSelector", "imagePullSecrets"):
+                self.assertEqual(web[field], job[field])
+            self.assertEqual(web["affinity"]["nodeAffinity"], job["affinity"]["nodeAffinity"])
+            for field in ("image", "env", "envFrom", "resources"):
+                self.assertEqual(web["containers"][0][field], job["containers"][0][field])
+
+    def test_migration_overrides(self):
+        docs = render("migrations.connectionAttempts=3", "migrations.retryDelaySeconds=2",
+                      "migrations.activeDeadlineSeconds=90", "migrations.connectionTimeoutSeconds=8")
+        job = docs["Job"]["spec"]
+        self.assertEqual(90, job["activeDeadlineSeconds"])
+        script = job["template"]["spec"]["containers"][0]["args"][2]
+        for text in ("limit=3", "sleep 2", "timeout 8s"):
+            self.assertIn(text, script)
+
     def test_configuration_change_triggers_rollout(self):
         changed = render("ingress.host=app.example.org", "mysql.host=db", "service.port=8080")
         self.assertEqual("https://app.example.org", changed["ConfigMap"]["data"]["APP_URL"])
@@ -98,7 +163,9 @@ class LaravelChartTest(unittest.TestCase):
 
     def test_reject_invalid_values(self):
         for value in ("image.digest=latest", "replicaCount=1", "mysql.password=forbidden",
-                      "mysql.port=70000", "image.pullSecret=", "resources.requests.cpu=null"):
+                      "mysql.port=70000", "image.pullSecret=", "resources.requests.cpu=null",
+                      "migrations.connectionAttempts=0", "migrations.activeDeadlineSeconds=-1",
+                      "migrations.retryDelaySeconds=0", "migrations.connectionTimeoutSeconds=off"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 render(value)
 

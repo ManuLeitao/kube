@@ -13,7 +13,15 @@ python scripts/test-laravel-chart.py -v
 helm template laravel app/charts/laravel -n projet-kube --kube-version 1.31.0 | docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -kubernetes-version 1.31.0
 ```
 
-Le rendu doit contenir un Deployment, un Service ClusterIP, une ConfigMap et un Ingress. Le chart ne crée ni base de données ni Secret en clair. Cette étape ne lance aucune migration et ne crée aucune Application Argo CD.
+Le rendu contient une ConfigMap, un Job de migrations, un Deployment, un Service ClusterIP et un Ingress. Ces contrôles ne contactent pas le cluster. Le chart ne crée ni base de données ni Secret en clair.
+
+Pour tester le Job avec l’image privée du chart, utiliser un moteur Docker local compatible ARM64 et authentifié sur GHCR.
+
+```sh
+python scripts/test-laravel-migrations.py
+```
+
+Le script démarre MySQL 8.0.46 sur un réseau Docker interne avec des identifiants éphémères, sans exposer de port. Il utilise les arguments, l’image, la ConfigMap et l’identité Unix du Job rendu. Il vérifie la première migration, la seconde exécution sans modification du compteur, les mauvais identifiants, une panne prolongée, le retour de MySQL et un conflit de table simulé dans la base jetable. Les conteneurs et le réseau sont nettoyés en fin de test.
 
 ## Préparer les dépendances
 
@@ -36,7 +44,41 @@ python scripts/seal-laravel-credentials.py --cert /chemin/cluster.crt --ghcr-use
 
 La deuxième commande demande le jeton en saisie masquée. Utiliser uniquement un jeton `read:packages` qui peut lire `ghcr.io/manuleitao/kube-app`. Ne jamais fournir le jeton de publication, ni placer un jeton dans les valeurs Helm, les arguments de commande ou les logs.
 
-Avant toute livraison, vérifier la disponibilité de MySQL et la synchronisation des trois Secrets. Le Job existant `mysql-init-laravel` crée le compte et la base. Il faut encore exécuter les migrations Laravel dans un Job dédié, avant les réplicas. Le Job devra reprendre la même image par digest, la ConfigMap et les références aux clés du Deployment. La future Application Argo CD devra inclure les manifests chiffrés et le chart.
+## Ordonner les migrations avec Argo CD
+
+La future Application APP doit réunir le chart et les deux SealedSecrets de `app/gitops/app/manifests/`. Les vagues ci-dessous s’appliquent à une synchronisation complète de cette Application. Elles ne coordonnent pas deux Applications distinctes. Avant la première livraison APP, vérifier que l’Application DB a terminé le Job `mysql-init-laravel`, qui prépare le compte et la base, et que le Secret `mysql-laravel` existe.
+
+| Vague | Ressources APP | Fonction |
+| ---: | --- | --- |
+| -2 | SealedSecrets `laravel-app` et `ghcr-pull-secret` | Fournir la clé et l’accès au registre |
+| -1 | ConfigMap `laravel-config` | Configurer le Job et les pods web |
+| 0 | Job `laravel-migrations`, hook `Sync` | Vérifier la connexion, puis appliquer le schéma |
+| 1 | Deployment et Service | Lancer le remplacement progressif après le succès du Job |
+| 2 | Ingress | Exposer la version prête sur le domaine public |
+
+Le hook utilise la même image par digest, le même compte MySQL, les mêmes Secrets et les mêmes ressources que le conteneur web. Un seul pod de migration est demandé. Son label `app.kubernetes.io/name` est `laravel-migrations` pour l’exclure des sélecteurs web. Il s’exécute sous l’UID 33 sans jeton de compte de service et sans privilège Linux supplémentaire.
+
+Par défaut, le Job effectue au plus 12 contrôles avec `php docker/check-mysql.php`, limités à 5 secondes chacun et espacés de 5 secondes en cas d’échec. La section `migrations` de `values.yaml` permet d’ajuster ces délais. Le délai global de 300 secondes inclut l’attente et les migrations. Après validation de la clé Laravel et de la connexion, le Job lance une seule commande.
+
+```sh
+php artisan migrate --force --no-interaction
+```
+
+Une nouvelle synchronisation complète peut relancer le hook. Laravel consulte la table `migrations` pour ignorer les migrations déjà terminées. Les réplicas web n’exécutent pas cette commande. Éviter les synchronisations sélectives qui ignorent les hooks et les installations directes avec Helm, qui n’appliquent pas cet ordre Argo CD.
+
+### Diagnostiquer un échec
+
+Le Job ne redémarre pas après une erreur SQL (`restartPolicy: Never`, `backoffLimit: 0`). L’échec du hook bloque les vagues suivantes pour cette synchronisation. Les réplicas existants restent en place, mais la disponibilité dépend aussi de la compatibilité du schéma avec l’ancienne version. Prévoir des migrations rétrocompatibles, car MySQL peut avoir appliqué une partie des changements avant une erreur. Aucun rollback de la base n’est automatique.
+
+La politique `BeforeHookCreation` remplace le Job au prochain lancement. Relever les événements et les logs avant de relancer une synchronisation complète. Sur le cluster cible, une fois APP installée, utiliser les commandes suivantes.
+
+```sh
+kubectl -n projet-kube describe job laravel-migrations
+kubectl -n projet-kube logs job/laravel-migrations -c migrate
+kubectl -n projet-kube get pods -l app.kubernetes.io/component=migrations
+```
+
+En cas d’erreur de connexion, contrôler le Service MySQL, la disponibilité des Secrets et les droits du compte Laravel. En cas d’erreur SQL, examiner le schéma et la table `migrations` avant toute nouvelle tentative. Voir les [phases et vagues de synchronisation Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/).
 
 ## Exploitation
 

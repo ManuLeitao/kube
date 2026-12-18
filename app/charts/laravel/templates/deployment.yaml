@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
   labels:
     {{- include "laravel.labels" . | nindent 4 }}
 spec:
@@ -25,22 +27,9 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | quote }}
     spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
-      imagePullSecrets:
-        - name: {{ .Values.image.pullSecret }}
-      nodeSelector:
-        kubernetes.io/arch: arm64
-        kubernetes.io/os: linux
+      {{- include "laravel.podDefaults" . | nindent 6 }}
       affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: node-role.kubernetes.io/control-plane
-                    operator: DoesNotExist
-                  - key: node-role.kubernetes.io/master
-                    operator: DoesNotExist
+        {{- include "laravel.workerAffinity" . | nindent 8 }}
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             - topologyKey: kubernetes.io/hostname
@@ -61,13 +50,7 @@ spec:
           ports:
             - name: http
               containerPort: 80
-          envFrom:
-            - configMapRef:
-                name: {{ .Release.Name }}-config
-          env:
-            {{- include "laravel.secretEnv" . | nindent 12 }}
-          resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+          {{- include "laravel.runtime" . | nindent 10 }}
           startupProbe:
             httpGet:
               path: /robots.txt

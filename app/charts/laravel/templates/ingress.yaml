@@ -6,6 +6,7 @@ metadata:
   labels:
     {{- include "laravel.labels" . | nindent 4 }}
   annotations:
+    argocd.argoproj.io/sync-wave: "2"
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | quote }}
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:

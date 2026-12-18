@@ -15,6 +15,13 @@ mysql:
   username: laravel
   passwordSecret: mysql-laravel
 
+# L'échéance globale inclut l'attente de MySQL et les migrations.
+migrations:
+  activeDeadlineSeconds: 300
+  connectionAttempts: 12
+  connectionTimeoutSeconds: 5
+  retryDelaySeconds: 5
+
 service:
   port: 80
 
