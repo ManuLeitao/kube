@@ -4,7 +4,7 @@ name: Publier Laravel ARM64 sur GHCR
 on:
   workflow_call:
     secrets:
-      GHCR_TOKEN:
+      GHCR_PUSH_TOKEN:
         required: false
 
 permissions:
@@ -28,12 +28,12 @@ jobs:
       - name: Vérifier la configuration de publication
         id: config
         env:
-          CONFIGURED: ${{ secrets.GHCR_TOKEN != '' }}
+          CONFIGURED: ${{ secrets.GHCR_PUSH_TOKEN != '' }}
         run: |
           echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
           if [[ "$CONFIGURED" != true ]]; then
-            echo "::notice::GHCR_TOKEN absent sur le dépôt Epitech. Publication ignorée."
-            echo "Publication ignorée. Ajouter GHCR_TOKEN sur le dépôt Epitech puis relancer le job." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::GHCR_PUSH_TOKEN absent sur le dépôt Epitech. Publication ignorée."
+            echo "Publication ignorée. Ajouter GHCR_PUSH_TOKEN sur le dépôt Epitech puis relancer le job." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -77,7 +77,7 @@ jobs:
       - name: Publier le paquet privé et vérifier son manifeste
         if: steps.sources.outputs.build == 'true'
         env:
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GHCR_PUSH_TOKEN: ${{ secrets.GHCR_PUSH_TOKEN }}
         run: |
           export DOCKER_CONFIG
           DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXXXX")"
@@ -87,13 +87,13 @@ jobs:
 
           def github(path):
               req = urllib.request.Request("https://api.github.com" + path, headers={
-                  "Authorization": "Bearer " + os.environ["GHCR_TOKEN"]
+                  "Authorization": "Bearer " + os.environ["GHCR_PUSH_TOKEN"]
               })
               with urllib.request.urlopen(req, timeout=20) as response:
                   return json.load(response)
 
           if github("/user")["login"].lower() != "manuleitao":
-              raise SystemExit("GHCR_TOKEN doit appartenir à ManuLeitao.")
+              raise SystemExit("GHCR_PUSH_TOKEN doit appartenir à ManuLeitao.")
           try:
               package = github("/user/packages/container/kube-app")
           except urllib.error.HTTPError as error:
@@ -104,7 +104,7 @@ jobs:
               if package["visibility"] != "private":
                   raise SystemExit("Publication refusée, kube-app doit être privé.")
           PY
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u ManuLeitao --password-stdin
-          unset GHCR_TOKEN
+          printf '%s' "$GHCR_PUSH_TOKEN" | docker login ghcr.io -u ManuLeitao --password-stdin
+          unset GHCR_PUSH_TOKEN
           docker push "$IMAGE"
           docker buildx imagetools inspect "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

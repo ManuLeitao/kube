@@ -9,7 +9,7 @@ Le workflow de publication accepte uniquement `workflow_call`. Le dépôt et la 
 ## Configuration sur le dépôt Epitech
 
 1. Prévoir un runner auto-hébergé Linux de confiance avec Bash, Git, Python 3, Docker et Buildx. Il doit être compatible avec `actions/checkout@v6` et capable de construire **et d’exécuter** des conteneurs Linux ARM64, nativement ou par émulation déjà installée.
-2. Dans **Settings → Secrets and variables → Actions**, créer le secret de dépôt `GHCR_TOKEN` avec un jeton personnel classique du compte `ManuLeitao` autorisé à lire et publier les paquets (`read:packages`, `write:packages`). Garder le jeton du miroir séparé. Pour Kubernetes, prévoir ultérieurement un autre jeton limité à la lecture. Ne déposer aucun de ces jetons sur le miroir.
+2. Dans **Settings → Secrets and variables → Actions**, configurer le secret de dépôt `GHCR_PUSH_TOKEN` avec un jeton personnel classique du compte `ManuLeitao` autorisé à lire et publier les paquets (`read:packages`, `write:packages`). Garder le jeton du miroir séparé. Pour Kubernetes, prévoir ultérieurement un autre jeton limité à la lecture. Ne déposer aucun de ces jetons sur le miroir.
 3. Si le premier push a précédé la configuration, ouvrir **Actions → Synchroniser le miroir personnel** sur Epitech, choisir l’exécution du push sur `dev` ayant ajouté le workflow et relancer les jobs. Sans secret, la publication est ignorée avec une notice. Après un changement applicatif ultérieur, relancer de préférence la dernière exécution correspondant à ce changement.
 
 ## Contrôle de la livraison
