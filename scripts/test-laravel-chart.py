@@ -1,4 +1,4 @@
-"""Run from any directory with Python 3, PyYAML and Helm. No cluster required."""
+"""Run from any directory with Python 3, PyYAML, kubectl and Helm. No cluster required."""
 
 from pathlib import Path
 import subprocess
@@ -8,11 +8,12 @@ import yaml
 
 
 CHART = Path(__file__).resolve().parents[1] / "app/charts/laravel"
+VALUES = CHART.parents[1] / "gitops/app/values.yaml"
 NAMESPACE = "projet-kube"
 
 
 def render(*overrides):
-    command = ["helm", "template", "laravel", str(CHART), "-n", NAMESPACE, "--kube-version", "1.31.0"]
+    command = ["helm", "template", "laravel", str(CHART), "-f", str(VALUES), "-n", NAMESPACE, "--kube-version", "1.31.0"]
     for setting in overrides:
         command.extend(["--set", setting])
     result = subprocess.run(command, capture_output=True, encoding="utf-8")
@@ -32,6 +33,65 @@ class LaravelChartTest(unittest.TestCase):
         cls.template = cls.deployment["template"]
         cls.pod = cls.template["spec"]
         cls.web = cls.pod["containers"][0]
+
+    def test_gitops_sources_and_ownership(self):
+        apps = CHART.parents[2] / "infra/gitops/applications"
+        app = yaml.safe_load((apps / "laravel.yaml").read_text(encoding="utf-8"))
+        self.assertEqual("Application", app["kind"])
+        self.assertEqual({"namespace": "argocd", "name": "laravel"}, app["metadata"])
+        spec = app["spec"]
+        self.assertEqual({"server": "https://kubernetes.default.svc", "namespace": NAMESPACE}, spec["destination"])
+        config, chart = spec["sources"]
+        for source in (config, chart):
+            self.assertEqual("https://github.com/ManuLeitao/kube.git", source["repoURL"])
+            self.assertEqual("dev", source["targetRevision"])
+        self.assertEqual("app/gitops/app", config["path"])
+        self.assertEqual("app/charts/laravel", chart["path"])
+        self.assertEqual("laravel", chart["helm"]["releaseName"])
+        self.assertEqual([f"${config['ref']}/{config['path']}/values.yaml"], chart["helm"]["valueFiles"])
+        policy = spec["syncPolicy"]
+        self.assertEqual({"prune": True, "selfHeal": True, "allowEmpty": False}, policy["automated"])
+        self.assertEqual(0, policy["retry"]["limit"])
+        self.assertIn("FailOnSharedResource=true", policy["syncOptions"])
+        self.assertIn("PruneLast=true", policy["syncOptions"])
+        self.assertNotIn("CreateNamespace=true", policy["syncOptions"])
+        self.assertNotIn("ApplyOutOfSyncOnly=true", policy["syncOptions"])
+
+    def test_kustomize_keeps_strict_scopes_and_secret_references(self):
+        rendered = subprocess.check_output(["kubectl", "kustomize", str(VALUES.parent)])
+        items = list(yaml.safe_load_all(rendered))
+        self.assertEqual(2, len(items))
+        by_name = {item["metadata"]["name"]: item for item in items}
+        refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in self.web["env"]}
+        password = refs["DB_PASSWORD"]
+        db_file = VALUES.parent.parent / "db/manifests/credentials.yaml"
+        db = {x["metadata"]["name"]: x for x in yaml.safe_load_all(db_file.read_bytes())}
+        self.assertIn(password["key"], db[password["name"]]["spec"]["encryptedData"])
+        self.assertTrue(by_name.keys().isdisjoint(db.keys()))
+        expected = {
+            self.pod["imagePullSecrets"][0]["name"]: (".dockerconfigjson", "kubernetes.io/dockerconfigjson"),
+            refs["APP_KEY"]["name"]: ("APP_KEY", "Opaque"),
+        }
+        self.assertEqual(expected.keys(), by_name.keys())
+        for name, (field, kind) in expected.items():
+            secret = by_name[name]
+            self.assertEqual("SealedSecret", secret["kind"])
+            self.assertEqual(NAMESPACE, secret["metadata"]["namespace"])
+            self.assertEqual(kind, secret["spec"]["template"]["type"])
+            self.assertEqual({field}, set(secret["spec"]["encryptedData"]))
+            original = yaml.safe_load((VALUES.parent / "manifests" / f"{name}.yaml").read_bytes())
+            self.assertEqual(original, secret)
+
+    def test_aws_host_and_ingress_health(self):
+        variables = CHART.parents[2] / "infra/ansible/group_vars/all.yaml"
+        domain = yaml.safe_load(variables.read_bytes())["public_domain"]
+        self.assertEqual("https://app." + domain, self.objects["ConfigMap"]["data"]["APP_URL"])
+        flag = "argocd.argoproj.io/ignore-healthcheck"
+        self.assertEqual("true", self.objects["Ingress"]["metadata"]["annotations"][flag])
+        for kind in ("Deployment", "Job", "Service", "ConfigMap"):
+            self.assertNotIn(flag, self.objects[kind]["metadata"]["annotations"])
+        normal = render("ingress.ignoreArgoHealthCheck=false")
+        self.assertNotIn(flag, normal["Ingress"]["metadata"]["annotations"])
 
     def test_ingress_to_container(self):
         for resource in self.objects.values():

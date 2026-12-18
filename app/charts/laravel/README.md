@@ -4,16 +4,17 @@ Le chart sert le front Blade et l’API du compteur avec la même image Linux AR
 
 ## Vérifier sans déployer
 
-Depuis la racine du dépôt avec Helm et Python 3 muni de PyYAML, exécuter les commandes suivantes.
+Depuis la racine du dépôt avec Helm, kubectl et Python 3 muni de PyYAML, exécuter les commandes suivantes. Le chart seul utilise le nom réservé `app.example.invalid`. Les valeurs AWS de `app/gitops/app/values.yaml` fixent le domaine public, l’image et les ressources des pods.
 
 ```sh
-helm lint app/charts/laravel --strict --namespace projet-kube --kube-version 1.31.0
-helm template laravel app/charts/laravel -n projet-kube --kube-version 1.31.0
+kubectl kustomize app/gitops/app
+helm lint app/charts/laravel -f app/gitops/app/values.yaml --strict --namespace projet-kube --kube-version 1.31.0
+helm template laravel app/charts/laravel -f app/gitops/app/values.yaml -n projet-kube --kube-version 1.31.0
 python scripts/test-laravel-chart.py -v
-helm template laravel app/charts/laravel -n projet-kube --kube-version 1.31.0 | docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -kubernetes-version 1.31.0
+helm template laravel app/charts/laravel -f app/gitops/app/values.yaml -n projet-kube --kube-version 1.31.0 | docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -kubernetes-version 1.31.0
 ```
 
-Le rendu contient une ConfigMap, un Job de migrations, un Deployment, un Service ClusterIP et un Ingress. Ces contrôles ne contactent pas le cluster. Le chart ne crée ni base de données ni Secret en clair.
+Kustomize doit produire uniquement les deux SealedSecrets. Helm rend une ConfigMap, un Job de migrations, un Deployment, un Service ClusterIP et un Ingress. Ces contrôles ne contactent pas le cluster. Le chart ne crée ni base de données ni Secret en clair.
 
 Pour tester le Job avec l’image privée du chart, utiliser un moteur Docker local compatible ARM64 et authentifié sur GHCR.
 
@@ -46,7 +47,7 @@ La deuxième commande demande le jeton en saisie masquée. Utiliser uniquement u
 
 ## Ordonner les migrations avec Argo CD
 
-La future Application APP doit réunir le chart et les deux SealedSecrets de `app/gitops/app/manifests/`. Les vagues ci-dessous s’appliquent à une synchronisation complète de cette Application. Elles ne coordonnent pas deux Applications distinctes. Avant la première livraison APP, vérifier que l’Application DB a terminé le Job `mysql-init-laravel`, qui prépare le compte et la base, et que le Secret `mysql-laravel` existe.
+L’Application `laravel` de `infra/gitops/applications/laravel.yaml` lit deux sources sur la branche `dev` du miroir `ManuLeitao/kube`. La première, `app/gitops/app`, assemble les deux SealedSecrets avec Kustomize et expose la référence `project`. La seconde, `app/charts/laravel`, rend le chart avec `$project/app/gitops/app/values.yaml`. Le chemin du fichier de valeurs part de la racine du dépôt. Les vagues ci-dessous s’appliquent à une synchronisation complète de cette Application. Elles ne coordonnent pas deux Applications distinctes. Avant la première livraison APP, vérifier que l’Application DB a terminé le Job `mysql-init-laravel`, qui prépare le compte et la base, et que le Secret `mysql-laravel` existe.
 
 | Vague | Ressources APP | Fonction |
 | ---: | --- | --- |
@@ -66,6 +67,27 @@ php artisan migrate --force --no-interaction
 
 Une nouvelle synchronisation complète peut relancer le hook. Laravel consulte la table `migrations` pour ignorer les migrations déjà terminées. Les réplicas web n’exécutent pas cette commande. Éviter les synchronisations sélectives qui ignorent les hooks et les installations directes avec Helm, qui n’appliquent pas cet ordre Argo CD.
 
+### Enregistrement futur par Ansible
+
+Le playbook `infra/ansible/gitops.yaml` enregistre Laravel après MySQL. Le tag `laravel` vérifie les Applications prérequises, le Job `mysql-init-laravel` et une adresse prête sur le Service MySQL. Il enregistre ensuite l’Application et attend les états `Synced` et `Healthy`, puis le certificat TLS `Ready`. Le namespace appartient à la livraison DB. APP n’en crée pas et ne redéfinit pas les identifiants MySQL.
+
+La synchronisation automatique corrige les écarts et supprime en dernier les ressources obsolètes de l’Application. Un rendu vide ou une ressource déjà gérée par une autre Application ne doit pas provoquer de suppression globale ou de prise de contrôle. Les tentatives automatiques de reprise de la même opération sont désactivées pour permettre le diagnostic des erreurs SQL.
+
+**Phase de déploiement uniquement.** Après intégration dans `dev`, vérifier que le miroir et le checkout de kube-1 contiennent la révision attendue. Depuis la racine de ce checkout, la commande suivante enregistre l’Application et peut déclencher une synchronisation réelle.
+
+```sh
+ansible-playbook -i infra/ansible/inventory/hosts.yaml infra/ansible/gitops.yaml --tags laravel
+```
+
+Traefik est publié en NodePort derrière HAProxy. Les Ingress existants ne reçoivent pas d’adresse LoadBalancer. Pour AWS, `ingress.ignoreArgoHealthCheck` retire uniquement l’Ingress du calcul de santé agrégé. Une Application saine ne prouve donc pas à elle seule que le site est accessible. Après déploiement, vérifier le certificat, puis tester la page et la lecture du compteur par HTTPS.
+
+```sh
+kubectl -n argocd get application laravel
+kubectl -n projet-kube get certificate app-public-tls
+kubectl -n projet-kube get pods -l app.kubernetes.io/component=web -o wide
+curl -fsS https://app.34.251.243.113.sslip.io/api/counter/count
+```
+
 ### Diagnostiquer un échec
 
 Le Job ne redémarre pas après une erreur SQL (`restartPolicy: Never`, `backoffLimit: 0`). L’échec du hook bloque les vagues suivantes pour cette synchronisation. Les réplicas existants restent en place, mais la disponibilité dépend aussi de la compatibilité du schéma avec l’ancienne version. Prévoir des migrations rétrocompatibles, car MySQL peut avoir appliqué une partie des changements avant une erreur. Aucun rollback de la base n’est automatique.
@@ -82,7 +104,7 @@ En cas d’erreur de connexion, contrôler le Service MySQL, la disponibilité d
 
 ## Exploitation
 
-- **Image.** Modifier `image.digest` pour changer la version de Laravel sans toucher à MySQL. Le schéma impose une empreinte SHA-256. La ConfigMap fournit les paramètres non sensibles. Son empreinte déclenche un remplacement progressif des pods lorsqu’elle change. Après rotation d’un Secret injecté par variable, prévoir un renouvellement des pods.
+- **Image.** Modifier `image.digest` dans `app/gitops/app/values.yaml` pour changer la version de Laravel sans toucher à MySQL. Le schéma impose une empreinte SHA-256. La ConfigMap fournit les paramètres non sensibles. Son empreinte déclenche un remplacement progressif des pods lorsqu’elle change. Après rotation d’un Secret injecté par variable, prévoir un renouvellement des pods.
 - **Répartition.** Deux workers Linux ARM64 distincts sont nécessaires. Le control plane est exclu. L’anti-affinité par nom d’hôte s’applique aux pods de même révision grâce à `matchLabelKeys: [pod-template-hash]` (Kubernetes 1.31 avec `MatchLabelKeysInPodAffinity`). Chaque révision exige au moins autant de workers que de réplicas. Le déploiement autorise un pod supplémentaire et conserve les pods disponibles tant que leurs remplaçants ne sont pas prêts. Prévoir la capacité pour ce pod supplémentaire.
 - **Sondes.** Le démarrage et la vie vérifient le fichier statique `/robots.txt` servi par Apache. La disponibilité vérifie `/`, qui lit la table `counters` sans l’incrémenter. Une panne MySQL après le démarrage doit couper le trafic vers les pods sans déclencher de redémarrages en boucle. Si MySQL est inaccessible dès le lancement, le script de l’image quitte avant Apache.
 - **Données.** Le compteur est stocké dans MySQL sur le volume EFS existant. Aucun fichier applicatif persistant n’est nécessaire. Les cookies de session sont chiffrés par Laravel avec la clé commune et réservés à HTTPS. Le cache fichier est local et jetable, y compris les compteurs de limitation des requêtes API. Les quotas de requêtes ne sont donc pas globaux. Les logs Laravel sont envoyés sur stderr.

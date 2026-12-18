@@ -1,0 +1,67 @@
+# Le tag laravel doit aussi fonctionner seul, sans réappliquer les Applications DB.
+- name: Wait for the prerequisite Argo CD applications
+  kubernetes.core.k8s_info:
+    api_version: argoproj.io/v1alpha1
+    kind: Application
+    namespace: "{{ application.metadata.namespace }}"
+    name: "{{ item }}"
+  loop:
+    - sealed-secrets
+    - mysql-operator
+    - mysql
+  register: prerequisite
+  until:
+    - prerequisite.resources | default([]) | length == 1
+    - (prerequisite.resources[0].status.sync.status | default('')) == 'Synced'
+    - (prerequisite.resources[0].status.health.status | default('')) == 'Healthy'
+  retries: 60
+  delay: 10
+
+- name: Wait for the database and application account bootstrap
+  kubernetes.core.k8s_info:
+    api_version: batch/v1
+    kind: Job
+    namespace: "{{ application.spec.destination.namespace }}"
+    name: mysql-init-laravel
+  register: laravel_database_job
+  until: >-
+    laravel_database_job.resources | default([])
+    | map(attribute='status.conditions', default=[]) | flatten
+    | selectattr('type', 'equalto', 'Complete')
+    | selectattr('status', 'equalto', 'True')
+    | list | length > 0
+  retries: 78
+  delay: 10
+
+- name: Wait for a ready MySQL service endpoint
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Endpoints
+    namespace: "{{ application.spec.destination.namespace }}"
+    name: "{{ laravel_values.mysql.host }}"
+  register: laravel_mysql_endpoints
+  until: >-
+    laravel_mysql_endpoints.resources | default([])
+    | map(attribute='subsets', default=[]) | flatten
+    | map(attribute='addresses', default=[]) | flatten | length > 0
+  retries: 60
+  delay: 5
+
+- name: Register Laravel and wait for Argo CD
+  ansible.builtin.import_tasks: register-application.yaml
+
+- name: Wait for the public Laravel certificate
+  kubernetes.core.k8s_info:
+    api_version: cert-manager.io/v1
+    kind: Certificate
+    namespace: "{{ application.spec.destination.namespace }}"
+    name: "{{ laravel_values.ingress.tlsSecret }}"
+  register: laravel_certificate
+  until: >-
+    laravel_certificate.resources | default([])
+    | map(attribute='status.conditions', default=[]) | flatten
+    | selectattr('type', 'equalto', 'Ready')
+    | selectattr('status', 'equalto', 'True')
+    | list | length > 0
+  retries: 60
+  delay: 10

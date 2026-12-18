@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Le nom et le namespace sont liés au chiffrement strict de kubeseal.
+resources:
+  - manifests/laravel-app.yaml
+  - manifests/ghcr-pull-secret.yaml

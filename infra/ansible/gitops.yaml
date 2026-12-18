@@ -37,3 +37,10 @@
       vars:
         application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/mysql.yaml') | from_yaml }}"
       tags: [mysql]
+
+    - name: Register Laravel after its database is ready
+      ansible.builtin.import_tasks: tasks/register-laravel.yaml
+      vars:
+        application: "{{ lookup('ansible.builtin.file', applications_dir ~ '/laravel.yaml') | from_yaml }}"
+        laravel_values: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../app/gitops/app/values.yaml') | from_yaml }}"
+      tags: [laravel]

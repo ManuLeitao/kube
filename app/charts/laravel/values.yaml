@@ -1,4 +1,4 @@
-# Installer avec la release laravel dans le namespace projet-kube.
+# Valeurs par défaut. Les paramètres AWS sont dans app/gitops/app/values.yaml.
 replicaCount: 2
 
 image:
@@ -26,10 +26,11 @@ service:
   port: 80
 
 ingress:
-  host: app.34.251.243.113.sslip.io
+  host: app.example.invalid
   className: traefik
   clusterIssuer: letsencrypt-prod
   tlsSecret: app-public-tls
+  ignoreArgoHealthCheck: false
 
 resources:
   requests:

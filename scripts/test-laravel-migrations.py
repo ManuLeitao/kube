@@ -12,6 +12,7 @@ import yaml
 
 
 CHART = Path(__file__).resolve().parents[1] / "app/charts/laravel"
+VALUES = CHART.parents[1] / "gitops/app/values.yaml"
 MYSQL_IMAGE = "mysql:8.0.46"
 
 
@@ -23,7 +24,7 @@ def docker(*args, env=None, check=True, timeout=90):
 
 
 def render(*overrides):
-    args = ["helm", "template", "laravel", str(CHART), "-n", "projet-kube", "--kube-version", "1.31.0"]
+    args = ["helm", "template", "laravel", str(CHART), "-f", str(VALUES), "-n", "projet-kube", "--kube-version", "1.31.0"]
     for setting in overrides:
         args.extend(["--set", setting])
     manifests = subprocess.check_output(args)
