@@ -59,6 +59,32 @@ jobs:
           fi
           echo "build=true" >> "$GITHUB_OUTPUT"
 
+      - name: Tester le shell ARM64 du moteur Docker
+        id: arm
+        if: steps.sources.outputs.build == 'true'
+        run: |
+          docker pull --platform linux/arm64 php:8.2-apache
+          if docker run --rm --platform linux/arm64 --network none --entrypoint /bin/sh php:8.2-apache -ec 'test "$(uname -m)" = aarch64' > "$RUNNER_TEMP/arm64-check.log" 2>&1; then
+            echo "emulate=false" >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/arm64-check.log" >&2
+            grep -qi 'exec format error' "$RUNNER_TEMP/arm64-check.log" || exit 1
+            echo "emulate=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Activer QEMU pour ARM64 uniquement
+        if: steps.arm.outputs.emulate == 'true'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        with:
+          platforms: arm64
+          image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
+
+      - name: Vérifier le shell après activation de QEMU
+        if: steps.arm.outputs.emulate == 'true'
+        run: |
+          docker run --rm --platform linux/arm64 --network none --entrypoint /bin/sh php:8.2-apache -ec 'test "$(uname -m)" = aarch64'
+
       - name: Construire et tester l’image ARM64
         if: steps.sources.outputs.build == 'true'
         run: |
