@@ -1,0 +1,22 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: laravel-app
+  namespace: projet-kube
+  labels:
+    app.kubernetes.io/name: laravel
+    app.kubernetes.io/part-of: kube
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  encryptedData:
+    APP_KEY: AgAl/XvKIBBvOmyj8uGZYranspeCTOYRIa6aMefnqQdiHnidzJt4/L3Z4AlMPkPZGO4q+Ebji7Q5AERGN7opsarfW9JZfJ/IcB723iqNYjnlEkKHHUdfw1zIrMj//LJlsbJbnbytUJAiwraFwmUKSzzHd+rYR0KcLZKe0KJHHihKgqlydhDtyoIorGSnoX3q6GzWqXpnwsiVILVSK64Aeod0UUThjY5100CaWvyjNj61uE3EJWzIJ07QzKchmiprMpUJr1S+vjXg7CdYmZy2EB53MoEGy0btR/yIcKNFNK1KUpGgK44+gnEaz0VUi/zTBRit4J666aM4D5IZg3qHMxnV8ya92zVvWuCJhn6n7C/ThSM94RqmQuqWohIJ4zxOWRxgppTUGA08Ef4DpcHErV/gDEbf41RFyTs/Y21RVpFN6WuYEc2UZ9SGQVQ+4ruxaStChVxlW6NYwaaqaJ6R2saeVPk2PayIWuUIbgtBY+gRtaSrQ+Njlh2GkTGkXSruTWBmUy9HwWmziwGpnMhFjus70Auc8t39vpoLSFzRr/CPIx1LzRcbBUR9/0Ubs3ZD6LBxfo2VWx+vyZHKjuD2JDRd59rc68loW1WwiHUmMzh18WbOxWrG9Wly8WQJ3jeoXYDanimdLHt7nDnVz9FwFmB4JvbkD6RBkHPWudhUVg38RvJakhwFzOcH0AchNRltlHkShdyYxELYx1AUMHQwE7SececIgEBc1sb6kC7w8cHPNBRNWSKc/KtidxMZYhBsxvIYEEM=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: laravel
+        app.kubernetes.io/part-of: kube
+      name: laravel-app
+      namespace: projet-kube
+    type: Opaque

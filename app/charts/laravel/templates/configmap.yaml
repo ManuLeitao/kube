@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "laravel.labels" . | nindent 4 }}
+data:
+  APP_ENV: "production"
+  APP_DEBUG: "false"
+  APP_URL: {{ printf "https://%s" .Values.ingress.host | quote }}
+  LOG_CHANNEL: "stderr"
+  LOG_LEVEL: "info"
+  DB_CONNECTION: "mysql"
+  DB_HOST: {{ .Values.mysql.host | quote }}
+  DB_PORT: {{ .Values.mysql.port | quote }}
+  DB_DATABASE: {{ .Values.mysql.database | quote }}
+  DB_USERNAME: {{ .Values.mysql.username | quote }}
+  SESSION_DRIVER: "cookie"
+  SESSION_SECURE_COOKIE: "true"
+  CACHE_DRIVER: "file"

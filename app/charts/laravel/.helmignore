@@ -1,0 +1,9 @@
+.git/
+.DS_Store
+*.swp
+*.bak
+*.tmp
+.env*
+*.pem
+*.key
+tests/

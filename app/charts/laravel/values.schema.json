@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["replicaCount", "image", "appKeySecret", "mysql", "service", "ingress", "resources"],
+  "definitions": {
+    "name": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "resources": {
+      "type": "object",
+      "required": ["cpu", "memory"],
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {"oneOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "string", "pattern": "^[0-9]+([.][0-9]+)?m?$"}]},
+        "memory": {"type": "string", "pattern": "^[0-9]+([.][0-9]+)?([KMGTPE]i?|k)?$"}
+      }
+    }
+  },
+  "properties": {
+    "replicaCount": {"type": "integer", "minimum": 2},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest", "pullSecret"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[a-z0-9.-]+/[a-z0-9._/-]+$"},
+        "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "pullSecret": {"$ref": "#/definitions/name"}
+      }
+    },
+    "appKeySecret": {"$ref": "#/definitions/name"},
+    "mysql": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "port", "database", "username", "passwordSecret"],
+      "properties": {
+        "host": {"$ref": "#/definitions/name"},
+        "port": {"$ref": "#/definitions/port"},
+        "database": {"type": "string", "minLength": 1},
+        "username": {"type": "string", "minLength": 1},
+        "passwordSecret": {"$ref": "#/definitions/name"}
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port"],
+      "properties": {"port": {"$ref": "#/definitions/port"}}
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "className", "clusterIssuer", "tlsSecret"],
+      "properties": {
+        "host": {"$ref": "#/definitions/name"},
+        "className": {"$ref": "#/definitions/name"},
+        "clusterIssuer": {"$ref": "#/definitions/name"},
+        "tlsSecret": {"$ref": "#/definitions/name"}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {"$ref": "#/definitions/resources"},
+        "limits": {"$ref": "#/definitions/resources"}
+      }
+    }
+  }
+}

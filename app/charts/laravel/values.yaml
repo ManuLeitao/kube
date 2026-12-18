@@ -1,0 +1,33 @@
+# Installer avec la release laravel dans le namespace projet-kube.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/manuleitao/kube-app
+  digest: sha256:3d0906459d705bdb672372ac56d9896e0cd18bd5c4b3de074fbbf1701dd91002
+  pullSecret: ghcr-pull-secret
+
+# Références uniquement. Les Secrets sont gérés hors du chart.
+appKeySecret: laravel-app
+mysql:
+  host: mysql
+  port: 3306
+  database: laravel
+  username: laravel
+  passwordSecret: mysql-laravel
+
+service:
+  port: 80
+
+ingress:
+  host: app.34.251.243.113.sslip.io
+  className: traefik
+  clusterIssuer: letsencrypt-prod
+  tlsSecret: app-public-tls
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
